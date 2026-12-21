@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><title>Life Shape: build, move and film your own world</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1f5bff"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icons/icon-192.png"><link rel="apple-touch-icon" href="assets/icons/icon-192.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem("ls-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script><link rel="stylesheet" href="css/base.css"><link rel="stylesheet" href="css/theme.css"><link rel="stylesheet" href="css/navbar.css"><link rel="stylesheet" href="css/landing.css"></head><body>
+<header class="topbar"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="11" cy="21" r="8" fill="#1f5bff"/><rect x="14" y="4" width="14" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M2 29h28" stroke="currentColor" stroke-width="2.5"/></svg> Life Shape</a>
+<nav class="nav"><a class="hide-sm" href="#features">Features</a><a href="auth.html?mode=login">Log in</a><a class="btn" href="auth.html?mode=signup">Create account</a><button class="icon-btn" data-theme-toggle aria-label="Switch light or dark mode" title="Light / dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></nav></header>
+<main>
+<section class="hero"><div><h1>Draw a shape.<br>Give it weight.<br>Watch it live.</h1><p>An endless white world with one black line for ground. What you build on it is up to you.</p>
+<div class="cta"><a class="btn" href="auth.html?mode=signup">Start creating</a><button class="btn ghost install" id="installBtn">Install app</button></div></div>
+<div class="demo"><canvas id="demo" aria-label="Shapes falling onto the ground line. Drag them around."></canvas><span>Drag the shapes</span></div></section>
+<section class="features" id="features">
+<article><h3>Endless space</h3><p>Pan and zoom across a world with no edges.</p></article>
+<article><h3>Real physics</h3><p>Set weight and state of matter. Everything pushes back.</p></article>
+<article><h3>Build any shape</h3><p>Edit points, split into parts, colour every piece.</p></article>
+<article><h3>Characters and film</h3><p>Join shapes into rigs, animate, record and export.</p></article>
+</section></main>
+<footer class="bottombar"><small>&copy; <span id="yr"></span> Life Shape</small><span class="spacer"></span><a href="auth.html?mode=login"><small>Log in</small></a></footer>
+<script src="js/core/config.js"></script><script src="js/core/theme.js"></script><script src="js/core/pwa.js"></script><script src="js/ui/landing-demo.js"></script><script>document.getElementById('yr').textContent=new Date().getFullYear()</script>
+</body></html>

@@ -1,0 +1,12 @@
+.topbar,.bottombar{display:flex;align-items:center;gap:1rem;padding:.6rem 1.25rem;background:var(--bar);border-color:var(--line);border-style:solid;border-width:0}
+.topbar{border-bottom-width:1px;position:sticky;top:0;z-index:20}
+.bottombar{border-top-width:1px}
+.brand{display:flex;align-items:center;gap:.55rem;font-weight:800;font-family:"Trebuchet MS",sans-serif;text-decoration:none;font-size:1.1rem}
+.brand svg{width:28px;height:28px}
+.nav{display:flex;gap:1.25rem;margin-left:auto;align-items:center}
+.nav a{text-decoration:none;color:var(--muted);font-weight:600}
+.nav a:hover{color:var(--accent)}
+.icon-btn{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center}
+.spacer{flex:1}
+.bottombar small{color:var(--muted)}
+@media(max-width:640px){.nav a.hide-sm{display:none}}

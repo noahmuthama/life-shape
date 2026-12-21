@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><title>Log in or create an account | Life Shape</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1f5bff"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/icons/icon-192.png"><link rel="apple-touch-icon" href="assets/icons/icon-192.png"><script>try{document.documentElement.dataset.theme=localStorage.getItem("ls-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script><link rel="stylesheet" href="css/base.css"><link rel="stylesheet" href="css/theme.css"><link rel="stylesheet" href="css/navbar.css"><link rel="stylesheet" href="css/auth.css"></head><body>
+<header class="topbar"><a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="11" cy="21" r="8" fill="#1f5bff"/><rect x="14" y="4" width="14" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M2 29h28" stroke="currentColor" stroke-width="2.5"/></svg> Life Shape</a><nav class="nav"><a href="index.html">Home</a><button class="icon-btn" data-theme-toggle aria-label="Switch light or dark mode" title="Light / dark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></nav></header>
+<main class="auth-wrap"><div class="auth-card">
+<div class="tabs" role="tablist"><button role="tab" id="tab-login" aria-selected="true">Log in</button><button role="tab" id="tab-signup" aria-selected="false">Create account</button></div>
+<form id="authForm" novalidate>
+<div id="nameRow" class="hidden"><label for="name">Your name</label><input id="name" type="text" autocomplete="name"></div>
+<label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" minlength="6" required>
+<p class="msg" id="msg" role="status"></p>
+<button class="btn" id="submitBtn" type="submit">Log in</button></form></div></main>
+<footer class="bottombar"><small>Your account details are kept private.</small></footer>
+<script src="js/core/config.js"></script><script src="js/core/utils.js"></script><script src="js/core/theme.js"></script><script src="js/core/pwa.js"></script><script src="js/auth/session.js"></script><script src="js/auth/auth.js"></script>
+</body></html>
