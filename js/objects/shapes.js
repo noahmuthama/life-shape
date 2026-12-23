@@ -17,7 +17,7 @@ LS.shapes = {
   restore(s) {
     const o = { kind: s.kind, r: s.r, verts: s.verts }; o.body = this.make(o, s.x, s.y, s.a);
     Matter.Composite.add(LS.world.engine.world, o.body);
-    const m = LS.model.create(o.body, s.kind, s.color, { r: s.r, verts: o.verts, state: s.state, hidden: s.hidden, props: Object.assign(LS.model.defaults(), s.props) });
+    const m = LS.model.create(o.body, s.kind, s.color, { r: s.r, verts: o.verts, veh: s.veh, state: s.state, hidden: s.hidden, props: Object.assign(LS.model.defaults(), s.props) });
     m.alpha = LS.states.table[m.state].alpha; LS.model.applyProps(m); return m;
   },
   rebuild(o, keepStatic) {   // new body from edited points, same place, same properties

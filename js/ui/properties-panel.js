@@ -1,6 +1,6 @@
 // Inspector: closed until you open it (menu, Edit > Properties, or the I key). Remembers open/closed.
 LS.panel = {
-  fields: [['mass', 'Mass', 'kg', .1], ['gravityScale', 'Gravity scale', '×', .1], ['friction', 'Friction', '', .05], ['restitution', 'Bounciness', '', .05], ['frictionAir', 'Air drag', '', .005], ['temperature', 'Temperature', '°C', 1], ['viscosity', 'Viscosity', 'Pa·s', .1], ['hardness', 'Hardness', 'impact', 5]],
+  fields: [['mass', 'Mass', 'kg', .1], ['gravityScale', 'Gravity scale', '×', .1], ['friction', 'Friction', '', .05], ['restitution', 'Bounciness', '', .05], ['frictionAir', 'Air drag', '', .005], ['temperature', 'Temperature', '°C', 1], ['hardness', 'Hardness', 'impact', 5]],
   toggle(open) {
     LS.inspectorOpen = open === undefined ? !LS.inspectorOpen : open;
     document.getElementById('props').classList.toggle('hidden', !LS.inspectorOpen);

@@ -5,6 +5,7 @@ LS.toolbar = {
     shapes: { label: 'Shapes', icon: '<rect x="3" y="11" width="9" height="9"/><circle cx="16" cy="8" r="5"/>', items: [['add', 'circle', 'Circle'], ['add', 'rect', 'Rectangle'], ['add', 'triangle', 'Triangle'], ['add', 'pentagon', 'Polygon']] },
     edit: { label: 'Edit', icon: '<path d="M4 20l4-1 11-11-3-3L5 16z"/>', items: [['act', 'points', 'Edit points'], ['act', 'props', 'Properties'], ['act', 'delete', 'Delete shape'], ['attach', 'front', 'Attach in front'], ['attach', 'behind', 'Attach behind'], ['attach', 'detach', 'Detach']] },
     people: { label: 'People', icon: '<circle cx="12" cy="5" r="3"/><path d="M12 8v8M6 11l6-2 6 2M9 22l3-6 3 6"/>', items: [['npc', 'person', 'Add person'], ['npc', 'creature', 'Add creature'], ['npc', 'grab', 'Grab / release'], ['npc', 'lift', 'Lift / lower'], ['npc', 'edit', 'Edit person'], ['npc', 'del', 'Remove person']] },
+    vehicles: { label: 'Vehicles', icon: '<path d="M3 16v-4l3-5h9l3 5h3v4z"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>', items: Object.entries(LS.vehicles.types).map(([k, t]) => ['veh', k, t[0]]) },
     matter: { label: 'Matter', icon: '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>', items: [...Object.entries(LS.elements).map(([k, e]) => ['emit', k, e.label]), ['tool', 'erase', 'Eraser (tap again to stop)'], ['clear', 'all', 'Clear all matter']] },
     camera: { label: 'Camera', icon: '<rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13" r="3"/>', items: [['cam', 'frame', () => LS.recorder.showFrame ? 'Hide frame' : 'Show frame'], ['cam', 'ratio', () => 'Ratio ' + LS.recorder.ratio], ['cam', 'record', () => LS.recorder.active ? 'Stop recording' : 'Record']] },
     animate: { label: 'Animate', icon: '<circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/>', items: [['scene', 'save', 'Save start of scene'], ['scene', 'reset', 'Reset to start'], ['scene', 'speed', () => 'Speed x' + LS.scene.speed], ['cam', 'record', () => LS.recorder.active ? 'Stop recording' : 'Record']] }
@@ -24,6 +25,7 @@ LS.toolbar = {
         else if (v === 'edit') LS.panel.toggle(true); else LS.npc.remove(n); }
       if (t === 'attach') { if (v !== 'detach') { LS.joints.start(v === 'front'); this.toggle(this.open); } else if (!s) alert('Select a shape first.'); else LS.joints.detach(s); }
       if (t === 'scene') { if (v === 'save') { LS.scene.save(); alert('Start of scene saved.'); } if (v === 'reset') LS.scene.reset(); if (v === 'speed') LS.scene.cycle(); this.render(); }
+      if (t === 'veh') LS.vehicles.add(v);
       if (t === 'clear') LS.particles.clear();
       if (t === 'emit') { const c = LS.camera.toWorld(LS.camera.W / 2, LS.camera.H * .3); LS.particles.burst(v, c.x, Math.min(c.y, -150)); }
       if (t === 'cam') { const R = LS.recorder; if (v === 'frame') R.showFrame = !R.showFrame; if (v === 'ratio' && !R.active) R.cycle(); if (v === 'record') R.active ? R.stop() : R.start(); this.render(); }

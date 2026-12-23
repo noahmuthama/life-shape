@@ -10,15 +10,15 @@ LS.project = {
   serialize() {
     const c = LS.camera, g = LS.world.settings;
     return { t: Date.now(), camera: { x: c.x, y: c.y, zoom: c.zoom }, gravity: { x: g.x, y: g.y }, inspectorOpen: !!LS.inspectorOpen, start: LS.scene.start,
-      objs: LS.objects.map(o => ({ kind: o.kind, x: o.body.position.x, y: o.body.position.y, a: o.body.angle, r: o.r, verts: o.verts, color: o.color, state: o.state, hidden: o.hidden, props: o.props })),
-      npcs: LS.npc.list.map(n => ({ x: n.body.position.x, y: n.body.position.y, look: JSON.parse(JSON.stringify(n.look)) })), joints: LS.joints.data() };
+      objs: LS.objects.map(o => ({ kind: o.kind, x: o.body.position.x, y: o.body.position.y, a: o.body.angle, r: o.r, verts: o.verts, color: o.color, veh: o.veh, state: o.state, hidden: o.hidden, props: o.props })),
+      npcs: LS.npc.list.map(n => ({ x: n.body.position.x, y: n.body.position.y, look: JSON.parse(JSON.stringify(n.look)), ride: n.ride ? LS.objects.indexOf(n.ride) : -1 })), matter: LS.particles.list.map(p => ({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: 0, vy: 0, T: Math.round(p.T), life: Math.round(p.life) })), joints: LS.joints.data() };
   },
   clearWorld() { LS.objects.slice().forEach(o => LS.model.remove(o)); LS.npc.list.slice().forEach(n => LS.npc.remove(n)); LS.particles.clear(); LS.select(null); },
   apply(d) {
     this.clearWorld(); LS.scene.start = (d && d.start) || null;
-    if (!d) return LS.camera.home();
+    if (!d) { Object.assign(LS.world.settings, { x: 0, y: 1 }); LS.world.applySettings(); return LS.camera.home(); }
     Object.assign(LS.camera, d.camera); LS.world.settings.x = d.gravity.x; LS.world.settings.y = d.gravity.y; LS.world.applySettings();
-    d.objs.forEach(s => LS.shapes.restore(s)); (d.npcs || []).forEach(s => LS.npc.add(s.x, s.y, s.look, s.color)); LS.joints.load(d.joints);
+    d.objs.forEach(s => LS.shapes.restore(s)); (d.npcs || []).forEach(s => { const n = LS.npc.add(s.x, s.y, s.look, s.color), v = LS.objects[s.ride]; if (n && v && v.veh) LS.vehicles.enter(n, v); }); LS.joints.load(d.joints); LS.particles.list = (d.matter || []).filter(p => LS.elements[p.k]).map(p => Object.assign({}, p));
   },
   async init() {
     await LS.library.init(); const d = await LS.store.get(this.key);
@@ -28,9 +28,9 @@ LS.project = {
     addEventListener('pagehide', () => this.save(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(true); });
   },
   strip(d) { const { t, ...r } = d; return r; },
-  save(force) { const d = this.serialize(), s = JSON.stringify(this.strip(d)); if (s === this.last && !force) return; this.last = s; LS.store.set(this.key, d); },
+  save(force) { if (this.busy) return; const d = this.serialize(), s = JSON.stringify(this.strip(d)); if (s === this.last && !force) return; this.last = s; LS.store.set(this.key, d); },
   exportFile() { const b = new Blob([JSON.stringify(this.serialize())], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'my-animation.lifeshape'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); },
-  importFile(file) { file.text().then(t => this.apply(JSON.parse(t))).catch(() => alert('That file could not be opened.')); }
+  importFile(file) { file.text().then(t => { const d = JSON.parse(t); if (!d.camera || !d.gravity || !Array.isArray(d.objs)) throw 0; this.apply(d); }).catch(() => alert('That file could not be opened.')); }
 };
 LS.library = {
   data: null, email: '',
@@ -42,8 +42,8 @@ LS.library = {
     LS.project.key = this.pk(this.data.current);
   },
   async open(id) {
-    LS.project.save(true); this.data.current = id; await this.persist(); LS.project.key = this.pk(id);
-    LS.project.apply(await LS.store.get(LS.project.key)); LS.project.last = JSON.stringify(LS.project.strip(LS.project.serialize())); this.show();
+    LS.project.save(true); LS.project.busy = true; this.data.current = id; await this.persist(); LS.project.key = this.pk(id);
+    LS.project.apply(await LS.store.get(LS.project.key)); LS.project.last = JSON.stringify(LS.project.strip(LS.project.serialize())); LS.project.busy = false; this.show();
   },
   addCat() { const n = (prompt('Category name (for example Fights, Experiments, Fluids):') || '').trim(); if (n) { this.data.cats.push({ id: LS.utils.uid(), name: n }); this.persist(); this.show(); } },
   addProject(cat) { const n = (prompt('Name of the new animation:') || '').trim(); if (!n) return; const id = LS.utils.uid(); this.data.projects.push({ id, name: n, cat }); this.open(id); },

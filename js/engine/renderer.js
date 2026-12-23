@@ -7,7 +7,7 @@ LS.renderer = {
     requestAnimationFrame(t => this.loop(t));
   },
   loop(t) {
-    LS.physics.step(t - this.last || 16); this.last = t; this.draw(); requestAnimationFrame(t2 => this.loop(t2));
+    this.acc = Math.min(100, (this.acc || 0) + (t - this.last || 16)); this.last = t; while (this.acc >= 16) { LS.physics.step(16.67); this.acc -= 16.67; } this.draw(); requestAnimationFrame(t2 => this.loop(t2));
   },
   draw() {
     const { ctx, dpr } = this, cam = LS.camera;
@@ -16,7 +16,7 @@ LS.renderer = {
     ctx.fillStyle = '#000'; const left = cam.x - cam.W / cam.zoom, w = cam.W * 2 / cam.zoom;
     ctx.fillRect(left, 0, w, Math.max(3, 3 / cam.zoom)); // the land: one black line, always filling the view
     for (const o of LS.objects) this.drawObject(o);
-    LS.joints.drawMark(ctx);
+    LS.vehicles.draw(ctx); LS.joints.drawMark(ctx);
     LS.npc.draw(ctx); LS.particles.draw(ctx); LS.recorder.grab(); LS.recorder.overlay(ctx, dpr);
   },
   drawObject(o) {

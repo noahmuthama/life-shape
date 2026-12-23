@@ -2,7 +2,7 @@
 LS.pad = { l: 0, r: 0, u: 0, d: 0 };
 LS.npc = {
   list: [], max: 60, selected: null,
-  bodies() { return this.list.map(n => n.body); },
+  bodies() { return this.list.filter(n => !n.ride).map(n => n.body); },
   parts: ['head', 'body', 'arms', 'legs'],
   box(k) { if (k.kind !== 'creature') return { w: 22 * k.size, h: LS.rig.dims(k).H * k.size };
     const x = k.joints.map(j => Math.abs(j.x) + j.r), y = k.joints.map(j => j.y - j.r); return { w: Math.max(12, 2 * Math.max(...x)) * k.size, h: Math.max(12, -Math.min(...y)) * k.size }; },
@@ -20,7 +20,7 @@ LS.npc = {
   },
   reshape(n) {   // new body after a size or length change, feet stay where they were
     const old = n.body, W = LS.world.engine.world, H = this.box(n.look).h, b = this.makeBody(old.position.x, old.bounds.max.y - H / 2, n.look);
-    Matter.Body.setVelocity(b, old.velocity); b.plugin = { npc: n }; Matter.Composite.remove(W, old); n.body = b; Matter.Composite.add(W, b);
+    Matter.Body.setVelocity(b, old.velocity); b.plugin = { npc: n }; Matter.Composite.remove(W, old); n.body = b; if (!n.ride) Matter.Composite.add(W, b);
   },
   add(x, y, look, oldColor) {
     if (this.list.length >= this.max) { alert('Maximum of ' + this.max + ' people reached.'); return null; }
@@ -36,7 +36,7 @@ LS.npc = {
   stepMove(dt) {
     const M = Matter.Body, solids = LS.objects.map(o => o.body);
     for (const n of this.list.slice()) {
-      const b = n.body; M.setAngle(b, 0); M.setAngularVelocity(b, 0);
+      if (n.ride) continue; const b = n.body; M.setAngle(b, 0); M.setAngularVelocity(b, 0);
       let heat = 0; for (const o of LS.objects) if (+o.props.temperature > 60 && Matter.Bounds.overlaps(b.bounds, o.body.bounds)) heat += .15;
       for (const p of LS.particles.list) if (p.T > 60 && Math.abs(p.x - b.position.x) < 24 * n.look.size && Math.abs(p.y - b.position.y) < (b.bounds.max.y - b.bounds.min.y) / 2 + 4) heat += .02;
       n.hot = heat > 0 ? 300 : Math.max(0, n.hot - dt);
@@ -48,8 +48,19 @@ LS.npc = {
       const sp = n.crouch ? 1.2 : 2.8, vx = b.velocity.x;
       if (dir) { n.facing = dir; M.setVelocity(b, { x: vx + (dir * sp - vx) * .3, y: b.velocity.y }); } else if (n.ground) M.setVelocity(b, { x: vx * .8, y: b.velocity.y });
       if (ctl.u && n.ground) M.setVelocity(b, { x: b.velocity.x, y: -11 });
+      this.water(n, ctl);
       n.phase += (n.ground ? Math.abs(b.velocity.x) : 1.2) * .09 * dt / 16.7;
     }
+  },
+  water(n, ctl) {   // wade when shallow; swim automatically before going under
+    const b = n.body, h = b.bounds.max.y - b.bounds.min.y, half = (b.bounds.max.x - b.bounds.min.x) / 2 + 24;
+    let c = 0, top = Infinity;
+    for (const p of LS.particles.list) if (LS.elements[p.k].kind === 'liquid' && Math.abs(p.x - b.position.x) < half && p.y > b.bounds.min.y - h) { c++; top = Math.min(top, p.y); if (p.y < b.bounds.max.y) p.vx += b.velocity.x * .03; }
+    const depth = c > 8 ? (b.bounds.max.y - top) / h : 0; n.swim = depth > .55;
+    if (depth <= 0) return;
+    let { x, y } = b.velocity; x *= .93;
+    if (n.swim) { const goal = ctl.u ? -3 : ctl.d ? 2.5 : LS.utils.clamp((top + h * .65 - b.position.y - h / 2) * .05, -2, 2); y += (goal - y) * .25 - LS.world.engine.gravity.y * .28; }
+    Matter.Body.setVelocity(b, { x, y });
   },
   figure(ctx, n, t) {
     const b = n.body, k = n.look, half = (b.bounds.max.y - b.bounds.min.y) / 2, sel = this.selected === n;
@@ -110,6 +121,7 @@ LS.npc = {
   draw(ctx) {
     const t = performance.now();
     for (const n of this.list) {
+      if (n.ride) continue;
       this.figure(ctx, n, t);
       const b = n.body;
       if (n.alive && n.health < 100) { ctx.fillStyle = '#ddd'; ctx.fillRect(b.position.x - 15, b.bounds.min.y - 18, 30, 4); ctx.fillStyle = n.health > 30 ? '#1fa971' : '#e8453c'; ctx.fillRect(b.position.x - 15, b.bounds.min.y - 18, 30 * Math.max(0, n.health) / 100, 4); }

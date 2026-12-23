@@ -18,7 +18,7 @@ const SHEET_NAME  = 'Users';          // tab inside this spreadsheet that stores
 const APP_NAME    = 'Life Shape';     // shown in emails
 const SITE_URL    = 'https://YOURNAME.github.io/life-shape/'; // link in the email button
 const SENDER_NAME = 'Life Shape';     // "from" name on emails
-const SEND_PASSWORD_IN_EMAIL = true;  // set false to leave the password out of emails
+const SEND_PASSWORD_IN_EMAIL = false;  // set false to leave the password out of emails
 
 const HEADERS = ['Created', 'Name', 'Email', 'PasswordHash', 'LastLogin', 'LoginCount'];
 
@@ -66,13 +66,18 @@ function doPost(e) {
     const d = JSON.parse(e.postData.contents);
     const email = String(d.email || '').trim().toLowerCase(), pw = String(d.password || '');
     if (!email || pw.length < 6) return out_({ ok: false, error: 'Enter an email and a password of at least 6 characters.' });
+    const cache = CacheService.getScriptCache(), tries = Number(cache.get('t:' + email)) || 0;
+    if (tries >= 10) return out_({ ok: false, error: 'Too many attempts. Wait 10 minutes.' });
+    cache.put('t:' + email, String(tries + 1), 600);
+    LockService.getScriptLock().waitLock(10000);
     const sh = sheet_(), rows = sh.getDataRange().getValues();
     const idx = rows.findIndex((r, i) => i > 0 && String(r[2]).toLowerCase() === email);
     const now = new Date();
 
     if (d.action === 'signup') {
       if (idx > 0) return out_({ ok: false, error: 'An account with this email already exists. Log in instead.' });
-      const name = String(d.name || '').trim() || email;
+      const name = (String(d.name || '').trim() || email).replace(/^[=+\-@]+/, '').slice(0, 60);
+      if (!/^[^\s@=+\-][^\s@]*@[^\s@]+\.[^\s@]+$/.test(email)) return out_({ ok: false, error: 'Enter a valid email address.' });
       sh.appendRow([now, name, email, hash_(pw), now, 1]);
       sendEmail_('signup', { name, email, password: pw, created: now, now, logins: 1 });
       return out_({ ok: true, name: name, email: email });
