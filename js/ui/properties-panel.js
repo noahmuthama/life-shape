@@ -9,6 +9,8 @@ LS.panel = {
   },
   num(id, label, unit, val, step) { return `<div class="field"><label for="${id}">${label} <small>${unit}</small></label><input type="number" id="${id}" step="${step}" value="${val}"></div>`; },
   person(el, n) {
+    if (n.look.kind === 'creature') { el.innerHTML = `<h4>Creature</h4><div class="field"><label for="cS">Size</label><input type="range" id="cS" min="0.5" max="2.5" step="0.05" value="${n.look.size}"></div><div class="field"><label for="cC">Colour</label><input type="color" id="cC" value="${n.look.col.body}"></div>`;
+      el.querySelector('#cS').oninput = e => { n.look.size = +e.target.value; LS.npc.reshape(n); }; el.querySelector('#cC').oninput = e => n.look.col.body = e.target.value; return; }
     const k = n.look, sliders = [['size', 'Overall size', 2.5], ['head', 'Head size', 2], ['torso', 'Body length', 2], ['arms', 'Arm length', 2], ['legs', 'Leg length', 2]], names = { head: 'Head and hair', body: 'Body', arms: 'Arms', legs: 'Legs' };
     const colour = (id, label, v) => `<div class="field"><label for="${id}">${label}</label><input type="color" id="${id}" value="${v}"></div>`;
     el.innerHTML = `<h4>Person</h4><div class="field"><label for="nSex">Look</label><select id="nSex"><option value="male">Male</option><option value="female">Female</option></select></div>`

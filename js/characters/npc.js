@@ -4,17 +4,22 @@ LS.npc = {
   list: [], max: 60, selected: null,
   bodies() { return this.list.map(n => n.body); },
   parts: ['head', 'body', 'arms', 'legs'],
+  box(k) { if (k.kind !== 'creature') return { w: 22 * k.size, h: LS.rig.dims(k).H * k.size };
+    const x = k.joints.map(j => Math.abs(j.x) + j.r), y = k.joints.map(j => j.y - j.r); return { w: Math.max(12, 2 * Math.max(...x)) * k.size, h: Math.max(12, -Math.min(...y)) * k.size }; },
   clean(k, old) {   // fill in and limit the look, including people saved before looks existed
-    k = k || {}; const col = v => /^#[0-9a-f]{6}$/i.test(v) ? v : '#000000', num = (v, hi) => LS.utils.clamp(+v || 1, .5, hi), c = k.col || {};
+    k = k || {};
+    if (k.kind === 'creature') { const f = (v, a, b) => LS.utils.clamp(+v || 0, a, b), col = /^#[0-9a-f]{6}$/i.test(k.col && k.col.body) ? k.col.body : '#000000';
+      return { kind: 'creature', move: ['walk', 'swim', 'slither'].includes(k.move) ? k.move : 'walk', size: f(k.size || 1, .5, 2.5), col: { body: col },
+        joints: (k.joints || []).slice(0, 60).map((j, i) => ({ x: f(j.x, -90, 90), y: f(j.y, -120, 0), r: f(j.r, 0, 14), p: i ? f(j.p | 0, 0, i - 1) : -1 })) }; } const col = v => /^#[0-9a-f]{6}$/i.test(v) ? v : '#000000', num = (v, hi) => LS.utils.clamp(+v || 1, .5, hi), c = k.col || {};
     const o = { sex: k.sex === 'female' ? 'female' : 'male', size: num(k.size, 2.5), head: num(k.head, 2), torso: num(k.torso, 2), arms: num(k.arms, 2), legs: num(k.legs, 2), col: {} };
     this.parts.forEach(p => o.col[p] = col(c[p] || old)); return o;
   },
   makeBody(x, y, k) {
-    const s = k.size, b = Matter.Bodies.rectangle(x, y, 22 * s, LS.rig.dims(k).H * s, { chamfer: { radius: 10 * s }, friction: .05, frictionAir: .01, restitution: 0 });
+    const { w, h } = this.box(k), b = Matter.Bodies.rectangle(x, y, w, h, { chamfer: { radius: Math.min(w, h) * .4 }, friction: .05, frictionAir: .01, restitution: 0 });
     Matter.Body.setMass(b, 2); Matter.Body.setInertia(b, Infinity); return b;
   },
   reshape(n) {   // new body after a size or length change, feet stay where they were
-    const old = n.body, W = LS.world.engine.world, H = LS.rig.dims(n.look).H * n.look.size, b = this.makeBody(old.position.x, old.bounds.max.y - H / 2, n.look);
+    const old = n.body, W = LS.world.engine.world, H = this.box(n.look).h, b = this.makeBody(old.position.x, old.bounds.max.y - H / 2, n.look);
     Matter.Body.setVelocity(b, old.velocity); b.plugin = { npc: n }; Matter.Composite.remove(W, old); n.body = b; Matter.Composite.add(W, b);
   },
   add(x, y, look, oldColor) {
@@ -26,6 +31,9 @@ LS.npc = {
   remove(n) { Matter.Composite.remove(LS.world.engine.world, n.body); this.list.splice(this.list.indexOf(n), 1); if (this.selected === n) { this.selected = null; LS.panel.refresh(); } },
   hit(n, impact) { if (n.alive) n.health -= Math.max(0, impact - 25) * .4; },
   step(dt) {
+    const kept = this.list.map(p => [p, p.holding && p.facing]); this.stepMove(...arguments); kept.forEach(([p, f]) => { if (f) p.facing = f; }); this.carry();
+  },
+  stepMove(dt) {
     const M = Matter.Body, solids = LS.objects.map(o => o.body);
     for (const n of this.list.slice()) {
       const b = n.body; M.setAngle(b, 0); M.setAngularVelocity(b, 0);
@@ -43,27 +51,63 @@ LS.npc = {
       n.phase += (n.ground ? Math.abs(b.velocity.x) : 1.2) * .09 * dt / 16.7;
     }
   },
+  figure(ctx, n, t) {
+    const b = n.body, k = n.look, half = (b.bounds.max.y - b.bounds.min.y) / 2, sel = this.selected === n;
+    ctx.save(); ctx.globalAlpha = n.alpha; ctx.translate(b.position.x, b.position.y + half);
+    if (!n.alive) ctx.rotate(n.facing * Math.min(1, n.dead / 500) * 1.5);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    const paint = (pass, part) => ctx.strokeStyle = ctx.fillStyle = pass ? 'rgba(31,91,255,.35)' : n.hot ? '#c0392b' : n.health < 30 ? '#4a3a3a' : k.col[part];
+    const path = pts => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); };
+    const dot = (p, r) => { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7); ctx.fill(); };
+    if (k.kind === 'creature') {
+      ctx.scale(n.facing * k.size, k.size); const P = this.animate(n, t);
+      for (const pass of sel ? [1, 0] : [0]) { paint(pass, 'body'); ctx.lineWidth = 5 + pass * 5;
+        P.forEach((p, i) => { const j = k.joints[i]; if (j.p >= 0) path([P[j.p], p]); if (j.r) dot(p, j.r + pass * 2); }); }
+      this.joints = P;
+    } else {
+      ctx.translate(0, -half); ctx.scale(k.size, k.size);
+      const P = LS.rig.pose(n, b, t), { head: h, neck, hip, R, limbs } = P;
+      if (n.holding) { const s = { x: neck.x, y: neck.y + 3 }, hand = { x: n.facing * 20, y: n.holding.high ? h.y - 14 : neck.y + 8 };
+        for (const i of [0, 3]) limbs[i] = [s, { x: (s.x + hand.x) / 2, y: (s.y + hand.y) / 2 + 3 }, hand]; }
+      for (const pass of sel ? [1, 0] : [0]) {
+        const line = (pts, part) => { paint(pass, part); ctx.lineWidth = 4.5 + pass * 5; path(pts); };
+        limbs.forEach((l, i) => { const leg = i === 1 || i === 2; line(leg ? l.concat({ x: l[2].x + n.facing * 3.5, y: l[2].y }) : l, leg ? 'legs' : 'arms'); });
+        line([neck, hip], 'body');
+        if (k.sex === 'female') { line([{ x: hip.x, y: hip.y - 7 }, { x: hip.x - 7, y: hip.y + 4 }, { x: hip.x + 7, y: hip.y + 4 }, { x: hip.x, y: hip.y - 7 }], 'body');
+          const x = d => h.x - n.facing * d; paint(pass, 'head'); ctx.lineWidth = 3.5 + pass * 4; ctx.beginPath(); ctx.moveTo(x(R * .6), h.y - R * .6); ctx.quadraticCurveTo(x(R + 8), h.y - R, x(R + 4), h.y + R); ctx.stroke(); }
+        paint(pass, 'head'); dot(h, R + pass * 2);
+      }
+      this.joints = [h, neck, hip].concat(...limbs.map(l => l.slice(1)));
+    }
+    ctx.restore();
+  },
+  animate(n, t) {   // movement templates, applied on top of whatever body the user built
+    const J = n.look.joints, m = n.look.move, sp = Math.min(1, Math.abs(n.body.velocity.x) / 2), root = [];
+    return J.map((j, i) => { root[i] = j.p > 0 ? root[j.p] : i; let { x, y } = j;
+      if (m === 'walk' && i && y > J[0].y + 4) { const a = n.phase + root[i] * 2.4; x += Math.sin(a) * 7 * sp; y -= Math.max(0, Math.cos(a)) * 4 * sp; }
+      if (m === 'swim') y += Math.sin(t * .006 + x * .09) * 3;
+      if (m === 'slither') y -= Math.abs(Math.sin(n.phase + x * .09)) * 6 * Math.max(sp, .3);
+      return { x, y }; });
+  },
+  hold(n) {   // grab the nearest free shape within reach, or let go
+    if (n.holding) { n.holding = null; return; }
+    const b = n.body, reach = 30 * n.look.size, gap = o => Math.hypot(Math.max(o.body.bounds.min.x - b.bounds.max.x, b.bounds.min.x - o.body.bounds.max.x, 0), Math.max(o.body.bounds.min.y - b.bounds.max.y, b.bounds.min.y - o.body.bounds.max.y, 0));
+    const o = LS.objects.filter(o => !o.body.isStatic && !o.hidden && gap(o) < reach).sort((p, q) => gap(p) - gap(q))[0];
+    if (!o) return alert('Walk closer to a shape that is not fixed.');
+    n.facing = o.body.position.x < b.position.x ? -1 : 1; n.holding = { o, high: false };
+  },
+  carry() {
+    for (const n of this.list) { const h = n.holding; if (!h) continue;
+      if (!n.alive || !LS.objects.includes(h.o)) { n.holding = null; continue; }
+      const b = n.body, q = h.o.body, B = q.bounds, w = (B.max.x - B.min.x) / 2, ht = (B.max.y - B.min.y) / 2, max = 9 / Math.max(1, q.mass / 8), c = v => LS.utils.clamp(v * .25, -max, max);
+      const x = b.position.x + n.facing * (w + (b.bounds.max.x - b.bounds.min.x) / 2 + 4), y = h.high ? b.bounds.min.y - ht : b.bounds.max.y - ht - 14;
+      Matter.Body.setVelocity(q, { x: c(x - q.position.x) + b.velocity.x, y: c(y - q.position.y) }); Matter.Body.setAngularVelocity(q, q.angularVelocity * .8);
+    }
+  },
   draw(ctx) {
     const t = performance.now();
     for (const n of this.list) {
-      const b = n.body, P = LS.rig.pose(n, b, t), sel = this.selected === n, k = n.look, half = (b.bounds.max.y - b.bounds.min.y) / 2, female = k.sex === 'female';
-      ctx.save(); ctx.globalAlpha = n.alpha; ctx.translate(b.position.x, b.position.y + half);
-      if (!n.alive) ctx.rotate(n.facing * Math.min(1, n.dead / 500) * 1.5); ctx.translate(0, -half); ctx.scale(k.size, k.size);
-      ctx.lineCap = ctx.lineJoin = 'round';
-      for (const pass of sel ? [1, 0] : [0]) {
-        const extra = pass ? 6 : 0, paint = part => ctx.strokeStyle = ctx.fillStyle = pass ? 'rgba(31,91,255,.4)' : n.hot ? '#c0392b' : n.health < 30 ? '#4a3a3a' : k.col[part];
-        const path = pts => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); };
-        const line = (pts, part) => { paint(part); ctx.lineWidth = 7 + extra; path(pts); ctx.stroke(); };
-        line(P.limbs[0], 'arms'); line(P.limbs[1], 'legs'); line(P.limbs[2], 'legs');
-        const { head: h, neck, hip, R } = P;
-        if (female) {   // ponytail on the side away from where she faces
-          const x = d => h.x - n.facing * d; paint('head'); ctx.lineWidth = 6 + extra; ctx.beginPath(); ctx.moveTo(x(R * .6), h.y - R * .6); ctx.quadraticCurveTo(x(R + 11), h.y - R * .7, x(R + 7), h.y + R * .9); ctx.stroke();
-        }
-        const top = female ? 3 : 8, low = female ? 11 : 3, end = hip.y + (female ? P.L * .5 : 0);
-        paint('body'); ctx.lineWidth = 5 + extra; path([{ x: neck.x - top, y: neck.y + 2 }, { x: neck.x + top, y: neck.y + 2 }, { x: hip.x + low, y: end }, { x: hip.x - low, y: end }]); ctx.closePath(); ctx.fill(); ctx.stroke();
-        line(P.limbs[3], 'arms');
-        paint('head'); ctx.beginPath(); ctx.arc(h.x, h.y, R + (pass ? 3 : 0), 0, 7); ctx.fill();
-      }
+      this.figure(ctx, n, t);
       ctx.restore();
       if (n.alive && n.health < 100) { ctx.fillStyle = '#ddd'; ctx.fillRect(b.position.x - 15, b.bounds.min.y - 18, 30, 4); ctx.fillStyle = n.health > 30 ? '#1fa971' : '#e8453c'; ctx.fillRect(b.position.x - 15, b.bounds.min.y - 18, 30 * Math.max(0, n.health) / 100, 4); }
     }
