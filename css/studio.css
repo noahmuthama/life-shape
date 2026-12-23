@@ -62,3 +62,7 @@ body.studio{min-height:0;overflow:hidden;position:fixed;inset:0;width:100%}
 .mk-check{display:block;padding:10px 0}
 .maker input[type=range]{width:55%}
 #mAdd{width:100%;margin-top:12px}
+.acts{position:absolute;z-index:35;left:max(90px,env(safe-area-inset-left));bottom:16px;display:flex;flex-direction:column;gap:10px}
+.acts.hidden,.acts .hidden{display:none}
+.acts .btn{min-width:110px;min-height:48px}
+@media(max-width:700px){.acts{left:12px;bottom:calc(100px + env(safe-area-inset-bottom))}}

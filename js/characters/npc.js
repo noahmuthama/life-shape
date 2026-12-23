@@ -89,10 +89,13 @@ LS.npc = {
       if (m === 'slither') y -= Math.abs(Math.sin(n.phase + x * .09)) * 6 * Math.max(sp, .3);
       return { x, y }; });
   },
+  near(n) {   // closest shape this person can reach, if any
+    const b = n.body, reach = 30 * n.look.size, gap = o => Math.hypot(Math.max(o.body.bounds.min.x - b.bounds.max.x, b.bounds.min.x - o.body.bounds.max.x, 0), Math.max(o.body.bounds.min.y - b.bounds.max.y, b.bounds.min.y - o.body.bounds.max.y, 0));
+    return LS.objects.filter(o => !o.body.isStatic && !o.hidden && gap(o) < reach).sort((p, q) => gap(p) - gap(q))[0];
+  },
   hold(n) {   // grab the nearest free shape within reach, or let go
     if (n.holding) { n.holding = null; return; }
-    const b = n.body, reach = 30 * n.look.size, gap = o => Math.hypot(Math.max(o.body.bounds.min.x - b.bounds.max.x, b.bounds.min.x - o.body.bounds.max.x, 0), Math.max(o.body.bounds.min.y - b.bounds.max.y, b.bounds.min.y - o.body.bounds.max.y, 0));
-    const o = LS.objects.filter(o => !o.body.isStatic && !o.hidden && gap(o) < reach).sort((p, q) => gap(p) - gap(q))[0];
+    const b = n.body, o = this.near(n);
     if (!o) return alert('Walk closer to a shape that is not fixed.');
     n.facing = o.body.position.x < b.position.x ? -1 : 1; n.holding = { o, high: false };
   },
@@ -108,7 +111,7 @@ LS.npc = {
     const t = performance.now();
     for (const n of this.list) {
       this.figure(ctx, n, t);
-      ctx.restore();
+      const b = n.body;
       if (n.alive && n.health < 100) { ctx.fillStyle = '#ddd'; ctx.fillRect(b.position.x - 15, b.bounds.min.y - 18, 30, 4); ctx.fillStyle = n.health > 30 ? '#1fa971' : '#e8453c'; ctx.fillRect(b.position.x - 15, b.bounds.min.y - 18, 30 * Math.max(0, n.health) / 100, 4); }
     }
   }
