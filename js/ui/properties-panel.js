@@ -8,9 +8,21 @@ LS.panel = {
     if (LS.inspectorOpen) this.refresh();
   },
   num(id, label, unit, val, step) { return `<div class="field"><label for="${id}">${label} <small>${unit}</small></label><input type="number" id="${id}" step="${step}" value="${val}"></div>`; },
+  person(el, n) {
+    const k = n.look, sliders = [['size', 'Overall size', 2.5], ['head', 'Head size', 2], ['torso', 'Body length', 2], ['arms', 'Arm length', 2], ['legs', 'Leg length', 2]], names = { head: 'Head and hair', body: 'Body', arms: 'Arms', legs: 'Legs' };
+    const colour = (id, label, v) => `<div class="field"><label for="${id}">${label}</label><input type="color" id="${id}" value="${v}"></div>`;
+    el.innerHTML = `<h4>Person</h4><div class="field"><label for="nSex">Look</label><select id="nSex"><option value="male">Male</option><option value="female">Female</option></select></div>`
+      + sliders.map(([id, label, hi]) => `<div class="field"><label for="n_${id}">${label}</label><input type="range" id="n_${id}" min="0.5" max="${hi}" step="0.05" value="${k[id]}"></div>`).join('')
+      + `<h4>Colour</h4>${colour('nAll', 'Whole person', k.col.body)}${LS.npc.parts.map(p => colour('c_' + p, names[p], k.col[p])).join('')}`;
+    const q = id => el.querySelector('#' + id); q('nSex').value = k.sex; q('nSex').onchange = e => k.sex = e.target.value;
+    sliders.forEach(([id]) => q('n_' + id).oninput = e => { k[id] = +e.target.value; LS.npc.reshape(n); });
+    LS.npc.parts.forEach(p => q('c_' + p).oninput = e => k.col[p] = e.target.value);
+    q('nAll').oninput = e => LS.npc.parts.forEach(p => k.col[p] = q('c_' + p).value = e.target.value);
+  },
   refresh() {
     if (!LS.inspectorOpen) return;
     const el = document.getElementById('propsBody'), o = LS.selected, g = LS.world.settings;
+    const n = LS.npc.selected; if (n) return this.person(el, n);
     let h = `<h4>World</h4>${this.num('gx', 'Gravity X', 'm/s²', g.x, .1)}${this.num('gy', 'Gravity Y', 'm/s²', g.y, .1)}<h4>Shape</h4>`;
     if (!o) h += '<p class="empty">Select a shape to edit its values.</p>';
     else h += `<div class="field"><label for="pS">State of matter</label><select id="pS">${Object.entries(LS.states.list).map(([k, v]) => `<option value="${k}" ${k === o.state ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`

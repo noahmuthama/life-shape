@@ -7,6 +7,7 @@
 <button data-theme-toggle>Light / dark mode</button><button id="mExport">Save world to file</button><button id="mImport">Open world file</button>
 <a href="index.html">Home page</a><button id="logoutBtn">Log out <small id="userName"></small></button></div>
 <input type="file" id="importFile" accept=".lifeshape,application/json" hidden>
+<div class="hint hidden" id="hint" role="status"></div>
 <div class="pad hidden" id="pad" aria-label="Joystick"><button data-k="up" aria-label="Jump">&#9650;</button><button data-k="left" aria-label="Left">&#9664;</button><span class="hub"></span><button data-k="right" aria-label="Right">&#9654;</button><button data-k="down" aria-label="Crouch">&#9660;</button></div>
 <nav class="rail" id="rail" aria-label="Tool categories"></nav><div class="fly hidden" id="fly"></div>
 <aside class="props hidden" id="props" aria-label="Properties"><div class="ph"><h3>Properties</h3><button id="pClose" aria-label="Close">&times;</button></div><div id="propsBody"></div></aside>
@@ -14,7 +15,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
 <script src="js/core/config.js"></script><script src="js/core/utils.js"></script><script src="js/core/storage.js"></script><script src="js/core/theme.js"></script><script src="js/core/pwa.js"></script><script src="js/auth/session.js"></script><script src="js/core/router.js"></script>
 <script src="js/engine/camera.js"></script><script src="js/engine/elements.js"></script><script src="js/engine/particles.js"></script><script src="js/engine/matter-states.js"></script><script src="js/objects/object-model.js"></script><script src="js/objects/shapes.js"></script><script src="js/engine/physics.js"></script><script src="js/engine/deform.js"></script><script src="js/engine/world.js"></script><script src="js/engine/renderer.js"></script><script src="js/engine/interactions.js"></script>
-<script src="js/objects/shape-editor.js"></script><script src="js/objects/subdivide.js"></script><script src="js/characters/rig.js"></script><script src="js/characters/animator.js"></script><script src="js/characters/rules.js"></script><script src="js/characters/npc.js"></script>
+<script src="js/objects/joints.js"></script><script src="js/objects/shape-editor.js"></script><script src="js/objects/subdivide.js"></script><script src="js/characters/rig.js"></script><script src="js/characters/animator.js"></script><script src="js/characters/rules.js"></script><script src="js/characters/npc.js"></script>
 <script src="js/recording/aspect-ratios.js"></script><script src="js/recording/recorder.js"></script><script src="js/recording/export.js"></script>
 <script src="js/core/project.js"></script><script src="js/ui/color-picker.js"></script><script src="js/ui/properties-panel.js"></script><script src="js/ui/toolbar.js"></script><script src="js/ui/navbar.js"></script><script src="js/ui/joystick.js"></script><script src="js/ui/studio-boot.js"></script>
 </body></html>

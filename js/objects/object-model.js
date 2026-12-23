@@ -8,9 +8,9 @@ LS.model = {
   applyProps(o) {
     const b = o.body, p = o.props, M = Matter.Body;
     M.setStatic(b, false); M.setMass(b, Math.max(.01, +p.mass || 1));
-    b.parts.forEach(q => { q.friction = +p.friction; q.restitution = +p.restitution; q.collisionFilter.mask = p.collides === false ? 0 : 0xFFFFFFFF; });
+    b.parts.forEach(q => { q.friction = +p.friction; q.restitution = +p.restitution; q.collisionFilter.mask = p.collides === false ? 0 : 0xFFFFFFFF; q.collisionFilter.group = o.group || 0; });
     b.frictionAir = +p.frictionAir; if (p.isStatic) M.setStatic(b, true);
   },
   setState(o, s) { o.state = s; LS.states.preset(o); this.applyProps(o); },
-  remove(o) { Matter.Composite.remove(LS.world.engine.world, o.body); LS.objects.splice(LS.objects.indexOf(o), 1); if (LS.selected === o) LS.select(null); }
+  remove(o) { LS.joints.drop(o); Matter.Composite.remove(LS.world.engine.world, o.body); LS.objects.splice(LS.objects.indexOf(o), 1); if (LS.selected === o) LS.select(null); }
 };

@@ -16,6 +16,7 @@ LS.renderer = {
     ctx.fillStyle = '#000'; const left = cam.x - cam.W / cam.zoom, w = cam.W * 2 / cam.zoom;
     ctx.fillRect(left, 0, w, Math.max(3, 3 / cam.zoom)); // the land: one black line, always filling the view
     for (const o of LS.objects) this.drawObject(o);
+    LS.joints.drawMark(ctx);
     LS.npc.draw(ctx); LS.particles.draw(ctx); LS.recorder.grab(); LS.recorder.overlay(ctx, dpr);
   },
   drawObject(o) {

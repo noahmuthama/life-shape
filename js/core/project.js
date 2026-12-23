@@ -11,14 +11,14 @@ LS.project = {
     const c = LS.camera, g = LS.world.settings;
     return { t: Date.now(), camera: { x: c.x, y: c.y, zoom: c.zoom }, gravity: { x: g.x, y: g.y }, inspectorOpen: !!LS.inspectorOpen, start: LS.scene.start,
       objs: LS.objects.map(o => ({ kind: o.kind, x: o.body.position.x, y: o.body.position.y, a: o.body.angle, r: o.r, verts: o.verts, color: o.color, state: o.state, hidden: o.hidden, props: o.props })),
-      npcs: LS.npc.list.map(n => ({ x: n.body.position.x, y: n.body.position.y, color: n.color })) };
+      npcs: LS.npc.list.map(n => ({ x: n.body.position.x, y: n.body.position.y, look: JSON.parse(JSON.stringify(n.look)) })), joints: LS.joints.data() };
   },
   clearWorld() { LS.objects.slice().forEach(o => LS.model.remove(o)); LS.npc.list.slice().forEach(n => LS.npc.remove(n)); LS.particles.clear(); LS.select(null); },
   apply(d) {
     this.clearWorld(); LS.scene.start = (d && d.start) || null;
     if (!d) return LS.camera.home();
     Object.assign(LS.camera, d.camera); LS.world.settings.x = d.gravity.x; LS.world.settings.y = d.gravity.y; LS.world.applySettings();
-    d.objs.forEach(s => LS.shapes.restore(s)); (d.npcs || []).forEach(s => { const n = LS.npc.add(s.x, s.y); if (n) n.color = s.color; });
+    d.objs.forEach(s => LS.shapes.restore(s)); (d.npcs || []).forEach(s => LS.npc.add(s.x, s.y, s.look, s.color)); LS.joints.load(d.joints);
   },
   async init() {
     await LS.library.init(); const d = await LS.store.get(this.key);

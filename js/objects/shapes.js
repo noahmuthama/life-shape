@@ -22,7 +22,7 @@ LS.shapes = {
   },
   rebuild(o, keepStatic) {   // new body from edited points, same place, same properties
     const old = o.body, W = LS.world.engine.world, v = old.velocity, av = old.angularVelocity; Matter.Composite.remove(W, old);
-    o.body = this.make(o, old.position.x, old.position.y, old.angle); o.body.plugin = { obj: o };
-    Matter.Composite.add(W, o.body); LS.model.applyProps(o); Matter.Body.setVelocity(o.body, v); Matter.Body.setAngularVelocity(o.body, av); if (keepStatic) Matter.Body.setStatic(o.body, true);
+    const shift = o.kind === 'circle' ? { x: 0, y: 0 } : Matter.Vertices.centre(o.verts); o.body = this.make(o, old.position.x, old.position.y, old.angle); o.body.plugin = { obj: o };
+    Matter.Composite.add(W, o.body); LS.model.applyProps(o); Matter.Body.setVelocity(o.body, v); Matter.Body.setAngularVelocity(o.body, av); if (keepStatic) Matter.Body.setStatic(o.body, true); LS.joints.refit(o, shift);
   }
 };

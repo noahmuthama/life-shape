@@ -12,5 +12,8 @@
 <article><h3>Characters and film</h3><p>Join shapes into rigs, animate, record and export.</p></article>
 </section></main>
 <footer class="bottombar"><small>&copy; <span id="yr"></span> Life Shape</small><span class="spacer"></span><a href="auth.html?mode=login"><small>Log in</small></a></footer>
-<script src="js/core/config.js"></script><script src="js/core/theme.js"></script><script src="js/core/pwa.js"></script><script src="js/ui/landing-demo.js"></script><script>document.getElementById('yr').textContent=new Date().getFullYear()</script>
+<script src="js/core/config.js"></script><script src="js/core/theme.js"></script><script src="js/auth/session.js"></script><script src="js/core/pwa.js"></script><script src="js/ui/landing-demo.js"></script><script>document.getElementById('yr').textContent=new Date().getFullYear()</script>
+<script>(function(){var u=LS.session.get();if(!u)return;
+document.querySelectorAll('a[href^="auth.html?mode=login"]').forEach(function(a){var s=document.createElement('span');s.className='who';s.textContent='Signed in as';var b=document.createElement('b');b.textContent=u.name||u.email;s.appendChild(b);s.title=u.email;a.replaceWith(s)});
+document.querySelectorAll('a[href^="auth.html?mode=signup"]').forEach(function(a){a.href='studio.html';a.textContent='Open studio';if(a.closest('.nav'))a.classList.add('hide-sm')})})()</script>
 </body></html>
