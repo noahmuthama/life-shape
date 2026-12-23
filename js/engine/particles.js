@@ -12,8 +12,11 @@ LS.particles = {
       p.x += p.vx * s; p.y += p.vy * s; p.T += (amb - p.T) * .003 * s;
       if (p.y > -3) { p.y = -3; p.vy *= -.15; p.vx *= .85; }
       for (const b of Matter.Query.point(bodies, p)) {          // push out of solid shapes, trade heat with them
-        const o = b.plugin.obj, dx = p.x - b.position.x, dy = p.y - b.position.y, d = Math.hypot(dx, dy) || 1;
-        for (let k = 0; k < 25 && Matter.Vertices.contains(b.vertices, p); k++) { p.x += dx / d * 2; p.y += dy / d * 2; }
+        const o = b.plugin.obj, c = Math.cos(b.angle), s = Math.sin(b.angle);
+        const P = o.kind === 'circle' ? LS.shapes.regular(24, o.r).map(v => ({ x: v.x + b.position.x, y: v.y + b.position.y })) : o.verts.map(v => ({ x: b.position.x + v.x * c - v.y * s, y: b.position.y + v.x * s + v.y * c }));
+        let best = null, bd = Infinity;   // leave through the nearest real edge
+        P.forEach((a, i) => { const e = P[(i + 1) % P.length], dx = e.x - a.x, dy = e.y - a.y, t = LS.utils.clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1), q = { x: a.x + dx * t, y: a.y + dy * t }, d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = q; } });
+        if (best) { p.x = best.x + (best.x - p.x) / (bd || 1); p.y = best.y + (best.y - p.y) / (bd || 1); }
         if (o.props.collides === false) continue;
         if (!b.isStatic) Matter.Body.applyForce(b, p, { x: p.vx * 1e-5, y: p.vy * 1e-5 + .00002 * g.y });   // fluid pushes, lifts and weighs on shapes
         p.vx *= .6; p.vy *= .6; p.T += (+o.props.temperature - p.T) * .08;

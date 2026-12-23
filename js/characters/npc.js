@@ -34,7 +34,7 @@ LS.npc = {
     const kept = this.list.map(p => [p, p.holding && p.facing]); this.stepMove(...arguments); kept.forEach(([p, f]) => { if (f) p.facing = f; }); this.carry();
   },
   stepMove(dt) {
-    const M = Matter.Body, solids = LS.objects.map(o => o.body);
+    const M = Matter.Body, solids = LS.objects.flatMap(o => o.body.parts.length > 1 ? o.body.parts.slice(1) : [o.body]);
     for (const n of this.list.slice()) {
       if (n.ride) continue; const b = n.body; M.setAngle(b, 0); M.setAngularVelocity(b, 0);
       let heat = 0; for (const o of LS.objects) if (+o.props.temperature > 60 && Matter.Bounds.overlaps(b.bounds, o.body.bounds)) heat += .15;
