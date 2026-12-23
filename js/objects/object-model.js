@@ -1,12 +1,16 @@
-// Every shape in the world is one of these objects.
 LS.objects = [];
 LS.model = {
-  create(body, kind, color) {
-    const o = { id: LS.utils.uid(), kind, body, color, state: 'solid', alpha: 1, weight: Math.round(body.mass * 10) / 10 };
-    body.plugin = { obj: o };
-    LS.states.apply(o); LS.objects.push(o); return o;
+  defaults: () => ({ mass: 5, gravityScale: 1, friction: .5, restitution: .1, frictionAir: .01, temperature: 20, viscosity: 0, isStatic: false, collides: true, hardness: 60 }),
+  create(body, kind, color, extra) {
+    const o = Object.assign({ id: LS.utils.uid(), kind, body, color, state: 'solid', alpha: 1, hidden: false, props: this.defaults() }, extra);
+    body.plugin = { obj: o }; LS.objects.push(o); return o;
   },
-  setWeight(o, w) { o.weight = w; Matter.Body.setMass(o.body, w); },
-  setState(o, s) { o.state = s; LS.states.apply(o); },
-  remove(o) { Matter.Composite.remove(LS.world.engine.world, o.body); LS.objects.splice(LS.objects.indexOf(o), 1); }
+  applyProps(o) {
+    const b = o.body, p = o.props, M = Matter.Body;
+    M.setStatic(b, false); M.setMass(b, Math.max(.01, +p.mass || 1));
+    b.parts.forEach(q => { q.friction = +p.friction; q.restitution = +p.restitution; q.collisionFilter.mask = p.collides === false ? 0 : 0xFFFFFFFF; });
+    b.frictionAir = +p.frictionAir; if (p.isStatic) M.setStatic(b, true);
+  },
+  setState(o, s) { o.state = s; LS.states.preset(o); this.applyProps(o); },
+  remove(o) { Matter.Composite.remove(LS.world.engine.world, o.body); LS.objects.splice(LS.objects.indexOf(o), 1); if (LS.selected === o) LS.select(null); }
 };

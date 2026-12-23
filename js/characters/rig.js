@@ -1,2 +1,14 @@
-// Join shapes with joints/points and pose them. (Phase 5)
-LS.rig = LS.rig || {};
+// Stick person pose: a solid body for physics, with a smooth drawn skeleton (big round head, thick rounded limbs, bending knees and elbows).
+LS.rig = {
+  dir: (a, f, len) => ({ x: Math.sin(a) * f * len, y: Math.cos(a) * len }),
+  pose(n, b, t) {
+    const f = n.facing, air = !n.ground, sp = Math.min(1, Math.abs(b.velocity.x) / 2.8), ph = n.phase, c = n.crouch ? 10 : 0, D = this.dir;
+    const lean = f * sp * 4 + (air ? f * 2 : 0), hip = { x: 0, y: 6 + c }, neck = { x: lean, y: -8 + c * .9 }, head = { x: lean + f * 2, y: neck.y - 12.5 }, sh = { x: neck.x, y: neck.y + 3 };
+    const add = (p, v) => ({ x: p.x + v.x, y: p.y + v.y });
+    const leg = o => { let a, bend; if (n.crouch) { a = 1; bend = 1.9; } else if (air) { a = o ? .7 : -.3; bend = o ? 1 : .8; } else { a = Math.sin(ph + o * Math.PI) * .85 * sp; bend = .12 + .95 * Math.max(0, Math.cos(ph + o * Math.PI)) * sp; }
+      const k = add(hip, D(a, f, 13)); return [hip, k, add(k, D(a - bend, f, 13))]; };
+    const arm = o => { let a, bend; if (air) { a = o ? -2.5 : -2; bend = .3; } else { a = -Math.sin(ph + o * Math.PI) * .8 * sp + (o ? .12 : -.12) + Math.sin(t * .003 + o) * .03; bend = .5 + .9 * sp; }
+      const e = add(sh, D(a, f, 11)); return [sh, e, add(e, D(a + bend, f, 11))]; };
+    return { head, torso: [neck, hip], limbs: [arm(1), leg(0), leg(1), arm(0)] };   // arms/legs drawn in this order so the far side sits behind
+  }
+};

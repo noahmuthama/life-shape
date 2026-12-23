@@ -1,31 +1,38 @@
-// Pointer handling: select/drag bodies, pan empty space, wheel zoom.
+// Pointer: select/drag, pan, pinch zoom, double-tap to edit points.
 LS.input = {
-  tool: 'select', mode: null, last: null, grab: null,
+  tool: 'select', mode: null, last: null, grab: null, lt: 0, lp: { x: 0, y: 0 },
   init(canvas) {
     const pos = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     const pointers = new Map(); let pinch = 0;
     canvas.addEventListener('pointerdown', e => {
       canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, pos(e));
-      if (pointers.size === 2) { this.stopGrab(); this.mode = 'pan'; const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); return; }
-      const p = pos(e), w = LS.camera.toWorld(p.x, p.y); this.last = p;
-      const hit = this.tool === 'select' ? Matter.Query.point(LS.objects.map(o => o.body), w)[0] : null;
-      if (hit) { LS.select(hit.plugin.obj); this.startGrab(hit, w); this.mode = 'grab'; }
+      if (pointers.size === 2) { this.stopGrab(); LS.editor.up(); this.mode = 'pan'; const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); return; }
+      const p = pos(e), w = LS.camera.toWorld(p.x, p.y), now = performance.now(), dbl = now - this.lt < 320 && Math.hypot(p.x - this.lp.x, p.y - this.lp.y) < 24;
+      this.lt = now; this.lp = p; this.last = p;
+      if (this.tool === 'erase') { this.mode = 'erase'; this.erase(w); return; }
+      if (LS.editor.obj) { if (LS.editor.down(w, dbl)) { this.mode = 'edit'; return; } LS.editor.stop(); }
+      const hit = this.tool === 'select' ? Matter.Query.point(LS.objects.filter(o => !o.hidden).map(o => o.body).concat(LS.npc.bodies()), w)[0] : null;
+      if (hit && hit.plugin.npc) { LS.select(null); LS.npc.selected = hit.plugin.npc; this.startGrab(hit, w); this.mode = 'grab'; }
+      else if (hit) { const o = hit.plugin.obj; LS.select(o); if (dbl) { LS.editor.start(o); this.mode = 'edit'; return; } this.startGrab(hit, w); this.mode = 'grab'; }
       else { if (this.tool === 'select') LS.select(null); this.mode = 'pan'; canvas.classList.add('dragging'); }
     });
     canvas.addEventListener('pointermove', e => {
       if (!pointers.has(e.pointerId)) return; const p = pos(e); pointers.set(e.pointerId, p);
-      if (pointers.size === 2) { const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y); LS.camera.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d; LS.ui.updateZoom(); return; }
-      if (this.mode === 'grab' && this.grab) { const w = LS.camera.toWorld(p.x, p.y); this.grab.pointA = { x: w.x, y: w.y }; }
+      if (pointers.size === 2) { const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y); LS.camera.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d; return; }
+      const w = LS.camera.toWorld(p.x, p.y);
+      if (this.mode === 'erase') this.erase(w); else if (this.mode === 'edit') LS.editor.move(w);
+      else if (this.mode === 'grab' && this.grab) this.grab.pointA = { x: w.x, y: w.y };
       else if (this.mode === 'pan') { LS.camera.panBy(p.x - this.last.x, p.y - this.last.y); this.last = p; }
     });
-    const end = e => { pointers.delete(e.pointerId); if (!pointers.size) { this.stopGrab(); this.mode = null; canvas.classList.remove('dragging'); } };
+    const end = e => { pointers.delete(e.pointerId); if (!pointers.size) { this.stopGrab(); LS.editor.up(); this.mode = null; canvas.classList.remove('dragging'); } };
     canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
-    canvas.addEventListener('wheel', e => { e.preventDefault(); const p = pos(e); LS.camera.zoomAt(p.x, p.y, Math.exp(-e.deltaY * .0015)); LS.ui.updateZoom(); }, { passive: false });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); const p = pos(e); LS.camera.zoomAt(p.x, p.y, Math.exp(-e.deltaY * .0015)); }, { passive: false });
   },
+  erase(w) { LS.particles.erase(w.x, w.y, 34 / LS.camera.zoom); const h = Matter.Query.point(LS.objects.map(o => o.body).concat(LS.npc.bodies()), w)[0]; if (h) h.plugin.npc ? LS.npc.remove(h.plugin.npc) : LS.model.remove(h.plugin.obj); },
   startGrab(body, w) {
     this.grab = Matter.Constraint.create({ pointA: { x: w.x, y: w.y }, bodyB: body, pointB: { x: w.x - body.position.x, y: w.y - body.position.y }, stiffness: .15, damping: .1, length: 0 });
     Matter.Composite.add(LS.world.engine.world, this.grab);
   },
   stopGrab() { if (this.grab) { Matter.Composite.remove(LS.world.engine.world, this.grab); this.grab = null; } }
 };
-LS.select = o => { LS.selected = o; LS.panel.show(o); };
+LS.select = o => { LS.npc.selected = null; if (LS.editor.obj && LS.editor.obj !== o) LS.editor.stop(); LS.selected = o; LS.panel.refresh(); };

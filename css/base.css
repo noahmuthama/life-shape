@@ -11,3 +11,7 @@ button{cursor:pointer}
 .btn.ghost{background:transparent;color:var(--accent)}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+body{min-height:100vh;min-height:100dvh}
+.btn,.icon-btn{min-height:44px}
+.icon-btn{min-width:44px}
+@media(max-width:640px){.topbar,.bottombar{padding:.5rem .75rem;gap:.5rem}.nav{gap:.6rem}.hero{padding-top:1.5rem!important}.auth-wrap{padding:1rem .75rem}}

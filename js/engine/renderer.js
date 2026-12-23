@@ -16,14 +16,17 @@ LS.renderer = {
     ctx.fillStyle = '#000'; const left = cam.x - cam.W / cam.zoom, w = cam.W * 2 / cam.zoom;
     ctx.fillRect(left, 0, w, Math.max(3, 3 / cam.zoom)); // the land: one black line, always filling the view
     for (const o of LS.objects) this.drawObject(o);
+    LS.npc.draw(ctx); LS.particles.draw(ctx); LS.recorder.grab(); LS.recorder.overlay(ctx, dpr);
   },
   drawObject(o) {
-    const { ctx } = this, b = o.body, sel = LS.selected === o;
+    if (o.hidden) return;
+    const { ctx } = this, b = o.body, sel = LS.selected === o, z = LS.camera.zoom;
     ctx.globalAlpha = o.alpha; ctx.fillStyle = o.color; ctx.beginPath();
-    if (o.kind === 'circle') ctx.arc(b.position.x, b.position.y, b.circleRadius, 0, 7);
-    else { const v = b.vertices; ctx.moveTo(v[0].x, v[0].y); for (let i = 1; i < v.length; i++) ctx.lineTo(v[i].x, v[i].y); ctx.closePath(); }
+    if (o.kind === 'circle') ctx.arc(b.position.x, b.position.y, o.r, 0, 7);
+    else { const c = Math.cos(b.angle), s = Math.sin(b.angle); o.verts.forEach((v, i) => { const x = b.position.x + v.x * c - v.y * s, y = b.position.y + v.x * s + v.y * c; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); }
     ctx.fill(); ctx.globalAlpha = 1;
-    ctx.lineWidth = (sel ? 3 : 1.5) / LS.camera.zoom; ctx.strokeStyle = sel ? '#1f5bff' : 'rgba(0,0,0,.55)'; ctx.stroke();
-    if (o.kind === 'circle') { ctx.beginPath(); ctx.moveTo(b.position.x, b.position.y); ctx.lineTo(b.position.x + Math.cos(b.angle) * b.circleRadius, b.position.y + Math.sin(b.angle) * b.circleRadius); ctx.stroke(); }
+    ctx.lineWidth = (sel ? 3 : 1.5) / z; ctx.strokeStyle = sel ? '#1f5bff' : 'rgba(0,0,0,.55)'; ctx.stroke();
+    if (o.kind === 'circle') { ctx.beginPath(); ctx.moveTo(b.position.x, b.position.y); ctx.lineTo(b.position.x + Math.cos(b.angle) * o.r, b.position.y + Math.sin(b.angle) * o.r); ctx.stroke(); }
+    if (LS.editor.obj === o) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1f5bff'; ctx.lineWidth = 2 / z; for (const p of LS.editor.pts()) { ctx.beginPath(); ctx.arc(p.x, p.y, 7 / z, 0, 7); ctx.fill(); ctx.stroke(); } }
   }
 };

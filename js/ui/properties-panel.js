@@ -1,15 +1,31 @@
+// Inspector: closed until you open it (menu, Edit > Properties, or the I key). Remembers open/closed.
 LS.panel = {
-  show(o) {
-    const el = document.getElementById('propsBody');
-    if (!o) { el.innerHTML = '<p class="empty">Select a shape to change its weight, state and colour.</p>'; return; }
-    el.innerHTML = `<label>Weight: <span id="wv">${o.weight}</span></label><input type="range" id="pW" min="1" max="100" value="${Math.min(100, o.weight)}">
-      <label for="pS">State of matter</label><select id="pS">${Object.entries(LS.states.list).map(([k, v]) => `<option value="${k}" ${k === o.state ? 'selected' : ''}>${v}</option>`).join('')}</select>
-      <label>Colour</label>${LS.colorPicker.html(o.color)}
-      <button class="btn ghost" id="pDel" style="margin-top:1.2rem;width:100%;color:var(--danger);border-color:var(--danger)">Delete shape</button>`;
-    el.querySelector('#pW').oninput = e => { LS.model.setWeight(o, +e.target.value); el.querySelector('#wv').textContent = e.target.value; };
-    el.querySelector('#pS').onchange = e => LS.model.setState(o, e.target.value);
+  fields: [['mass', 'Mass', 'kg', .1], ['gravityScale', 'Gravity scale', '×', .1], ['friction', 'Friction', '', .05], ['restitution', 'Bounciness', '', .05], ['frictionAir', 'Air drag', '', .005], ['temperature', 'Temperature', '°C', 1], ['viscosity', 'Viscosity', 'Pa·s', .1], ['hardness', 'Hardness', 'impact', 5]],
+  toggle(open) {
+    LS.inspectorOpen = open === undefined ? !LS.inspectorOpen : open;
+    document.getElementById('props').classList.toggle('hidden', !LS.inspectorOpen);
+    try { localStorage.setItem('ls-inspector', LS.inspectorOpen ? '1' : '0'); } catch (e) {}
+    if (LS.inspectorOpen) this.refresh();
+  },
+  num(id, label, unit, val, step) { return `<div class="field"><label for="${id}">${label} <small>${unit}</small></label><input type="number" id="${id}" step="${step}" value="${val}"></div>`; },
+  refresh() {
+    if (!LS.inspectorOpen) return;
+    const el = document.getElementById('propsBody'), o = LS.selected, g = LS.world.settings;
+    let h = `<h4>World</h4>${this.num('gx', 'Gravity X', 'm/s²', g.x, .1)}${this.num('gy', 'Gravity Y', 'm/s²', g.y, .1)}<h4>Shape</h4>`;
+    if (!o) h += '<p class="empty">Select a shape to edit its values.</p>';
+    else h += `<div class="field"><label for="pS">State of matter</label><select id="pS">${Object.entries(LS.states.list).map(([k, v]) => `<option value="${k}" ${k === o.state ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`
+      + this.fields.map(f => this.num('f_' + f[0], f[1], f[2], o.props[f[0]], f[3])).join('')
+      + `<label class="chk"><input type="checkbox" id="pStatic" ${o.props.isStatic ? 'checked' : ''}> Fixed in place</label><label class="chk"><input type="checkbox" id="pCol" ${o.props.collides === false ? '' : 'checked'}> Collides with other things</label><label class="chk"><input type="checkbox" id="pVis" ${o.hidden ? '' : 'checked'}> Visible</label>`
+      + `<h4>Colour</h4>${LS.colorPicker.html(o.color)}`;
+    el.innerHTML = h;
+    const gi = (id, k) => el.querySelector('#' + id).onchange = e => { g[k] = +e.target.value || 0; LS.world.applySettings(); };
+    gi('gx', 'x'); gi('gy', 'y'); if (!o) return;
+    el.querySelector('#pS').onchange = e => { LS.model.setState(o, e.target.value); this.refresh(); };
+    this.fields.forEach(f => el.querySelector('#f_' + f[0]).onchange = e => { o.props[f[0]] = +e.target.value; LS.model.applyProps(o); });
+    el.querySelector('#pStatic').onchange = e => { o.props.isStatic = e.target.checked; LS.model.applyProps(o); };
+    el.querySelector('#pCol').onchange = e => { o.props.collides = e.target.checked; LS.model.applyProps(o); };
+    el.querySelector('#pVis').onchange = e => { o.hidden = !e.target.checked; };
     el.querySelector('#pColor').oninput = e => o.color = e.target.value;
     el.querySelectorAll('.swatches button').forEach(b => b.onclick = () => { o.color = b.dataset.c; el.querySelector('#pColor').value = b.dataset.c; });
-    el.querySelector('#pDel').onclick = () => { LS.model.remove(o); LS.select(null); };
   }
 };
