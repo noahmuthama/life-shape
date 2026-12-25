@@ -16,8 +16,8 @@
   const rot = (x, y, a) => ({ x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) });
   const at = (o, x, y) => { const r = rot(x, y, o.body.angle); return { x: o.body.position.x + r.x, y: o.body.position.y + r.y }; };
   const rigs = new Map(); let gid = 1000;
-  // Vehicles pass each other. A pair collides only if one has contact switched on AND they meet hard enough.
-  const HIT = 3.5, met = new Map(), canCollide = M.Detector.canCollide;   // HIT: closing speed, pixels per physics step
+  // Vehicles pass each other. A pair collides if either one has contact switched on, at any speed.
+  const met = new Map(), canCollide = M.Detector.canCollide;
   M.Detector.canCollide = (a, b) => a.veh && b.veh && a.veh !== b.veh ? !!(met.get(a.veh) && met.get(a.veh).get(b.veh)) && a.mask !== 0 && b.mask !== 0 : canCollide(a, b);
   const meet = () => {   // decide once, as two vehicles reach each other; remember until they part
     const list = [...rigs.keys()], span = o => [o.body].concat(rigs.get(o).w).reduce((s, p) => ({ l: Math.min(s.l, p.bounds.min.x), r: Math.max(s.r, p.bounds.max.x), t: Math.min(s.t, p.bounds.min.y), b: Math.max(s.b, p.bounds.max.y) }), { l: 1e9, r: -1e9, t: 1e9, b: -1e9 });
@@ -26,8 +26,11 @@
     list.forEach((a, i) => list.slice(i + 1).forEach(b => {
       const p = span(a), q = span(b), u = a.body.velocity, v = b.body.velocity, speed = Math.hypot(u.x - v.x, u.y - v.y), m = speed + 2;
       if (p.r + m < q.l || q.r + m < p.l || p.b + m < q.t || q.b + m < p.t) { if (met.has(a)) met.get(a).delete(b); if (met.has(b)) met.get(b).delete(a); return; }
-      if (met.has(a) && met.get(a).has(b)) return;
-      const hit = !!(a.ex.contact || b.ex.contact) && speed >= HIT; set(a, b, hit); set(b, a, hit);
+      if (met.has(a) && met.get(a).has(b)) {   // touching solid vehicles must not climb over each other (planes and rockets may still lift off)
+        if (met.get(a).get(b)) [a, b].forEach(o => { if (o.ex.type !== 'plane' && o.ex.type !== 'rocket') [o.body].concat(rigs.get(o).w).forEach(w => { if (w.velocity.y < 0) M.Body.setVelocity(w, { x: w.velocity.x, y: 0 }); }); });
+        return;
+      }
+      const hit = !!(a.ex.contact || b.ex.contact); set(a, b, hit); set(b, a, hit);
     }));
   };
   const V = LS.vehicles = {
