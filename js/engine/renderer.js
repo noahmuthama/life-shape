@@ -15,12 +15,16 @@ LS.renderer = {
     ctx.setTransform(dpr * cam.zoom, 0, 0, dpr * cam.zoom, dpr * (cam.W / 2 - cam.x * cam.zoom), dpr * (cam.H / 2 - cam.y * cam.zoom));
     ctx.fillStyle = '#000'; const left = cam.x - cam.W / cam.zoom, w = cam.W * 2 / cam.zoom;
     ctx.fillRect(left, 0, w, Math.max(3, 3 / cam.zoom)); // the land: one black line, always filling the view
-    for (const o of LS.objects) this.drawObject(o);
-    LS.vehicles.draw(ctx); LS.joints.drawMark(ctx);
+    const inside = LS.objects.filter(o => LS.buildings.holds(o));
+    for (const b of LS.buildings.list) LS.buildings.back(ctx, b);
+    inside.forEach(o => this.drawObject(o)); LS.vehicles.draw(ctx, inside, true); LS.npc.draw(ctx, true);
+    for (const b of LS.buildings.list) LS.buildings.front(ctx, b);
+    for (const o of LS.objects) if (!inside.includes(o)) this.drawObject(o);
+    LS.vehicles.draw(ctx, inside, false); LS.joints.drawMark(ctx);
     LS.npc.draw(ctx); LS.particles.draw(ctx); LS.recorder.grab(); LS.recorder.overlay(ctx, dpr);
   },
   drawObject(o) {
-    if (o.hidden) return;
+    if (o.hidden || (o.ex.parts && LS.editor.obj !== o)) return;
     const { ctx } = this, b = o.body, sel = LS.selected === o, z = LS.camera.zoom;
     ctx.globalAlpha = o.alpha; ctx.fillStyle = o.color; ctx.beginPath();
     if (o.kind === 'circle') ctx.arc(b.position.x, b.position.y, o.r, 0, 7);

@@ -1,8 +1,8 @@
 // Library: categories > animations (each its own autosaved world). Scene: saved start state, reset, speed.
 LS.scene = {
   start: null, speed: 1,
-  save() { const d = LS.project.serialize(); d.start = null; this.start = d; },
-  reset() { if (!this.start) return alert('Save the start of the scene first.'); const s = this.start; LS.project.apply(Object.assign({}, s, { camera: LS.camera })); this.start = s; },
+  save() { const d = LS.project.serialize(); d.start = null; this.start = JSON.parse(JSON.stringify(d)); },
+  reset() { if (!this.start) return alert('Save the start of the scene first.'); const s = this.start; LS.project.apply(JSON.parse(JSON.stringify(Object.assign({}, s, { camera: LS.camera })))); this.start = s; },
   cycle() { const a = [.25, .5, 1, 2]; this.speed = a[(a.indexOf(this.speed) + 1) % a.length]; }
 };
 LS.project = {
@@ -10,15 +10,15 @@ LS.project = {
   serialize() {
     const c = LS.camera, g = LS.world.settings;
     return { t: Date.now(), camera: { x: c.x, y: c.y, zoom: c.zoom }, gravity: { x: g.x, y: g.y }, inspectorOpen: !!LS.inspectorOpen, start: LS.scene.start,
-      objs: LS.objects.map(o => ({ kind: o.kind, x: o.body.position.x, y: o.body.position.y, a: o.body.angle, r: o.r, verts: o.verts, color: o.color, veh: o.veh, state: o.state, hidden: o.hidden, props: o.props })),
-      npcs: LS.npc.list.map(n => ({ x: n.body.position.x, y: n.body.position.y, look: JSON.parse(JSON.stringify(n.look)), ride: n.ride ? LS.objects.indexOf(n.ride) : -1 })), matter: LS.particles.list.map(p => ({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: 0, vy: 0, T: Math.round(p.T), life: Math.round(p.life) })), joints: LS.joints.data() };
+      objs: LS.objects.map(o => ({ kind: o.kind, x: o.body.position.x, y: o.body.position.y, a: o.body.angle, r: o.r, verts: o.verts, color: o.color, veh: o.veh, state: o.state, hidden: o.hidden, ex: o.ex, props: o.props })),
+      npcs: LS.npc.list.map(n => ({ x: n.body.position.x, y: n.body.position.y, look: JSON.parse(JSON.stringify(n.look)), inside: !!n.inside, iy: n.iy, ride: n.ride ? LS.objects.indexOf(n.ride) : -1 })), matter: LS.particles.list.map(p => ({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: 0, vy: 0, T: Math.round(p.T), life: Math.round(p.life) })), buildings: LS.buildings.list.map(b => ({ x: b.x, open: b.open, parts: b.parts })), joints: LS.joints.data() };
   },
-  clearWorld() { LS.objects.slice().forEach(o => LS.model.remove(o)); LS.npc.list.slice().forEach(n => LS.npc.remove(n)); LS.particles.clear(); LS.select(null); },
+  clearWorld() { LS.objects.slice().forEach(o => LS.model.remove(o)); LS.npc.list.slice().forEach(n => LS.npc.remove(n)); LS.particles.clear(); LS.buildings.list = []; LS.select(null); },
   apply(d) {
-    this.clearWorld(); LS.scene.start = (d && d.start) || null;
+    this.clearWorld(); LS.scene.start = (d && d.start) || null; LS.buildings.list = ((d && d.buildings) || []).map(b => LS.buildings.clean(b));
     if (!d) { Object.assign(LS.world.settings, { x: 0, y: 1 }); LS.world.applySettings(); return LS.camera.home(); }
     Object.assign(LS.camera, d.camera); LS.world.settings.x = d.gravity.x; LS.world.settings.y = d.gravity.y; LS.world.applySettings();
-    d.objs.forEach(s => LS.shapes.restore(s)); (d.npcs || []).forEach(s => { const n = LS.npc.add(s.x, s.y, s.look, s.color), v = LS.objects[s.ride]; if (n && v && v.veh) LS.vehicles.enter(n, v); }); LS.joints.load(d.joints); LS.particles.list = (d.matter || []).filter(p => LS.elements[p.k]).map(p => Object.assign({}, p));
+    d.objs.forEach(s => LS.shapes.restore(s)); (d.npcs || []).forEach(s => { const n = LS.npc.add(s.x, s.y, s.look, s.color), v = LS.objects[s.ride]; if (n) { n.inside = !!s.inside; n.iy = Number.isFinite(s.iy) ? s.iy : undefined; } if (n && v && v.veh) LS.vehicles.enter(n, v); }); LS.joints.load(d.joints); LS.particles.list = (d.matter || []).filter(p => LS.elements[p.k]).map(p => Object.assign({}, p));
   },
   async init() {
     await LS.library.init(); const d = await LS.store.get(this.key);
@@ -30,7 +30,7 @@ LS.project = {
   strip(d) { const { t, ...r } = d; return r; },
   save(force) { if (this.busy) return; const d = this.serialize(), s = JSON.stringify(this.strip(d)); if (s === this.last && !force) return; this.last = s; LS.store.set(this.key, d); },
   exportFile() { const b = new Blob([JSON.stringify(this.serialize())], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'my-animation.lifeshape'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); },
-  importFile(file) { file.text().then(t => { const d = JSON.parse(t); if (!d.camera || !d.gravity || !Array.isArray(d.objs)) throw 0; this.apply(d); }).catch(() => alert('That file could not be opened.')); }
+  importFile(file) { file.text().then(t => { const d = JSON.parse(t); if (!d.camera || !d.gravity || !Array.isArray(d.objs)) throw 0; const old = JSON.parse(JSON.stringify(this.serialize())); try { this.apply(d); } catch (e) { this.apply(old); throw e; } }).catch(() => alert('That file could not be opened.')); }
 };
 LS.library = {
   data: null, email: '',

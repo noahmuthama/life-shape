@@ -2,7 +2,7 @@ LS.objects = [];
 LS.model = {
   defaults: () => ({ mass: 5, gravityScale: 1, friction: .5, restitution: .1, frictionAir: .01, temperature: 20, viscosity: 0, isStatic: false, collides: true, hardness: 60 }),
   create(body, kind, color, extra) {
-    const o = Object.assign({ id: LS.utils.uid(), kind, body, color, state: 'solid', alpha: 1, hidden: false, props: this.defaults() }, extra);
+    const o = Object.assign({ id: LS.utils.uid(), kind, body, color, state: 'solid', alpha: 1, hidden: false, ex: {}, props: this.defaults() }, extra);
     body.plugin = { obj: o }; LS.objects.push(o); return o;
   },
   applyProps(o) {

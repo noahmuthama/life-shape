@@ -10,12 +10,12 @@ LS.npc = {
     k = k || {};
     if (k.kind === 'creature') { const f = (v, a, b) => LS.utils.clamp(+v || 0, a, b), col = /^#[0-9a-f]{6}$/i.test(k.col && k.col.body) ? k.col.body : '#000000';
       return { kind: 'creature', move: ['walk', 'swim', 'slither'].includes(k.move) ? k.move : 'walk', size: f(k.size || 1, .5, 2.5), col: { body: col },
-        joints: (k.joints || []).slice(0, 60).map((j, i) => ({ x: f(j.x, -90, 90), y: f(j.y, -120, 0), r: f(j.r, 0, 14), p: i ? f(j.p | 0, 0, i - 1) : -1 })) }; } const col = v => /^#[0-9a-f]{6}$/i.test(v) ? v : '#000000', num = (v, hi) => LS.utils.clamp(+v || 1, .5, hi), c = k.col || {};
+        joints: (k.joints || []).slice(0, 60).map((j, i) => ({ x: f(j.x, -90, 90), y: f(j.y, -120, 0), r: f(j.r, 0, 20), p: i ? f(j.p | 0, 0, i - 1) : -1, t: ['body', 'neck', 'leg', 'foot', 'tail', 'head', 'ear', 'eye'].includes(j.t) ? j.t : j.r > 6 ? 'head' : 'body' })) }; } const col = v => /^#[0-9a-f]{6}$/i.test(v) ? v : '#000000', num = (v, hi) => LS.utils.clamp(+v || 1, .5, hi), c = k.col || {};
     const o = { sex: k.sex === 'female' ? 'female' : 'male', size: num(k.size, 2.5), head: num(k.head, 2), torso: num(k.torso, 2), arms: num(k.arms, 2), legs: num(k.legs, 2), col: {} };
     this.parts.forEach(p => o.col[p] = col(c[p] || old)); return o;
   },
   makeBody(x, y, k) {
-    const { w, h } = this.box(k), b = Matter.Bodies.rectangle(x, y, w, h, { chamfer: { radius: Math.min(w, h) * .4 }, friction: .05, frictionAir: .01, restitution: 0 });
+    const { w, h } = this.box(k), b = Matter.Bodies.rectangle(x, y, w, h, { chamfer: { radius: Math.min(w, h) * .4 }, collisionFilter: { group: -7777 }, friction: .05, frictionAir: .01, restitution: 0 });
     Matter.Body.setMass(b, 2); Matter.Body.setInertia(b, Infinity); return b;
   },
   reshape(n) {   // new body after a size or length change, feet stay where they were
@@ -31,7 +31,9 @@ LS.npc = {
   remove(n) { Matter.Composite.remove(LS.world.engine.world, n.body); this.list.splice(this.list.indexOf(n), 1); if (this.selected === n) { this.selected = null; LS.panel.refresh(); } },
   hit(n, impact) { if (n.alive) n.health -= Math.max(0, impact - 25) * .4; },
   step(dt) {
-    const kept = this.list.map(p => [p, p.holding && p.facing]); this.stepMove(...arguments); kept.forEach(([p, f]) => { if (f) p.facing = f; }); this.carry();
+    const kept = this.list.map(p => [p, p.facing]); this.stepMove(dt);
+    for (const [p, f] of kept) if (p.holding && p.facing !== f) { const q = p.holding.o.body; Matter.Body.setPosition(q, { x: 2 * p.body.position.x - q.position.x, y: q.position.y }); }
+    this.carry();
   },
   stepMove(dt) {
     const M = Matter.Body, solids = LS.objects.flatMap(o => o.body.parts.length > 1 ? o.body.parts.slice(1) : [o.body]);
@@ -45,6 +47,7 @@ LS.npc = {
       const below = Matter.Query.region(solids, { min: { x: b.bounds.min.x + 2, y: b.bounds.max.y - 1 }, max: { x: b.bounds.max.x - 2, y: b.bounds.max.y + 4 } });
       n.ground = b.bounds.max.y >= -2 || below.length > 0;
       const ctl = n === this.selected ? LS.pad : { l: 0, r: 0, u: 0, d: 0 }, dir = ctl.r - ctl.l; n.crouch = !!ctl.d && n.ground;
+      if (n.act && n.act.k === 'fight') { M.setVelocity(b, { x: 0, y: b.velocity.y }); continue; }
       const sp = n.crouch ? 1.2 : 2.8, vx = b.velocity.x;
       if (dir) { n.facing = dir; M.setVelocity(b, { x: vx + (dir * sp - vx) * .3, y: b.velocity.y }); } else if (n.ground) M.setVelocity(b, { x: vx * .8, y: b.velocity.y });
       if (ctl.u && n.ground) M.setVelocity(b, { x: b.velocity.x, y: -11 });
@@ -72,14 +75,33 @@ LS.npc = {
     const dot = (p, r) => { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7); ctx.fill(); };
     if (k.kind === 'creature') {
       ctx.scale(n.facing * k.size, k.size); const P = this.animate(n, t);
-      for (const pass of sel ? [1, 0] : [0]) { paint(pass, 'body'); ctx.lineWidth = 5 + pass * 5;
-        P.forEach((p, i) => { const j = k.joints[i]; if (j.p >= 0) path([P[j.p], p]); if (j.r) dot(p, j.r + pass * 2); }); }
+      const J = k.joints, ink = () => n.hot ? '#c0392b' : k.col.body;
+      for (const pass of sel ? [1, 0] : [0]) for (const layer of [0, 1, 2]) P.forEach((p, i) => {
+        const j = J[i], a = P[j.p], r = j.r || 3.5, g = pass * 2;
+        if ((j.t === 'eye' ? 2 : j.t === 'head' || j.t === 'ear' ? 1 : 0) !== layer) return;
+        ctx.strokeStyle = ctx.fillStyle = pass ? 'rgba(31,91,255,.35)' : ink();
+        if (j.t === 'eye') { if (pass) return; ctx.fillStyle = '#fff'; dot(p, r); ctx.fillStyle = '#000'; dot({ x: p.x + r * .3, y: p.y }, r * .5); return; }
+        if (j.t === 'ear') { const b = a || p, mx = (b.x + p.x) / 2, my = (b.y + p.y) / 2; ctx.lineWidth = 2 + g; ctx.beginPath(); ctx.moveTo(mx - r * .6, my); ctx.lineTo(p.x, p.y); ctx.lineTo(mx + r * .6, my); ctx.closePath(); ctx.fill(); ctx.stroke(); return; }
+        if (a) { ctx.lineWidth = g * 2 + (j.t === 'head' ? 10 : j.t === 'foot' ? 2 * (J[j.p].r || 4) - 1 : 2 * r); path([a, p]); }
+        if (j.t === 'foot') { ctx.beginPath(); ctx.ellipse(p.x + r * .4, p.y, r * 1.35 + g, r + g, 0, 0, 7); ctx.fill(); }
+        else dot(p, r + g);
+        if (j.t === 'head' && !pass) { dot({ x: p.x + r * .95, y: p.y + r * .25 }, r * .42); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(p.x + r * .65, p.y + r * .2, r * .4, .7, 2.2); ctx.stroke(); }
+      });
       this.joints = P;
     } else {
       ctx.translate(0, -half); ctx.scale(k.size, k.size);
       const P = LS.rig.pose(n, b, t), { head: h, neck, hip, R, limbs } = P;
       if (n.holding) { const s = { x: neck.x, y: neck.y + 3 }, hand = { x: n.facing * 20, y: n.holding.high ? h.y - 14 : neck.y + 8 };
         for (const i of [0, 3]) limbs[i] = [s, { x: (s.x + hand.x) / 2, y: (s.y + hand.y) / 2 + 3 }, hand]; }
+      if (n.act) { const a = n.act, f = n.facing, el = t - a.t0, s = { x: neck.x, y: neck.y + 3 };
+        if (el > a.ms) n.act = null;
+        else if (a.k === 'greet') limbs[3] = [s, { x: s.x + f * 10, y: s.y - 2 }, { x: s.x + f * (14 + Math.sin(el / 130) * 4), y: s.y - 15 }];
+        else {   // guard up, take turns to jab, the one being hit leans back; feet stay planted
+          const u = ((el + a.lag) % 600) / 600, jab = a.lag === 0 === (Math.floor(el / 600) % 2 === 0), k = Math.sin(Math.PI * Math.min(1, (el % 600) / 420)), lean = f * (jab ? 6 * k : -5 * k), hip0 = { x: hip.x, y: hip.y + 3 }, low = neck.y - hip.y;
+          Object.assign(neck, { x: lean, y: neck.y + 3 }); Object.assign(h, { x: lean * 1.4 + f * 2, y: neck.y - R }); Object.assign(hip, hip0);
+          const sh = { x: neck.x, y: neck.y + 3 }, foot = limbs[1][2].y, guard = dx => [sh, { x: sh.x + f * 3, y: sh.y + 10 }, { x: sh.x + f * dx, y: sh.y - 3 }];
+          limbs[0] = guard(9); limbs[3] = jab ? [sh, { x: sh.x + f * (7 + 8 * k), y: sh.y + 6 * (1 - k) }, { x: sh.x + f * (11 + 17 * k), y: sh.y - 2 }] : guard(13);
+          limbs[1] = [hip, { x: f * 8, y: (hip.y + foot) / 2 }, { x: f * 9, y: foot }]; limbs[2] = [hip, { x: -f * 6, y: (hip.y + foot) / 2 }, { x: -f * 11, y: foot }]; } }
       for (const pass of sel ? [1, 0] : [0]) {
         const line = (pts, part) => { paint(pass, part); ctx.lineWidth = 4.5 + pass * 5; path(pts); };
         limbs.forEach((l, i) => { const leg = i === 1 || i === 2; line(leg ? l.concat({ x: l[2].x + n.facing * 3.5, y: l[2].y }) : l, leg ? 'legs' : 'arms'); });
@@ -93,9 +115,10 @@ LS.npc = {
     ctx.restore();
   },
   animate(n, t) {   // movement templates, applied on top of whatever body the user built
-    const J = n.look.joints, m = n.look.move, sp = Math.min(1, Math.abs(n.body.velocity.x) / 2), root = [];
-    return J.map((j, i) => { root[i] = j.p > 0 ? root[j.p] : i; let { x, y } = j;
-      if (m === 'walk' && i && y > J[0].y + 4) { const a = n.phase + root[i] * 2.4; x += Math.sin(a) * 7 * sp; y -= Math.max(0, Math.cos(a)) * 4 * sp; }
+    const J = n.look.joints, m = n.look.move, sp = Math.min(1, Math.abs(n.body.velocity.x) / 2), legs = [], limb = j => j && (j.t === 'leg' || j.t === 'foot');
+    return J.map((j, i) => { let { x, y } = j;
+      if (m === 'walk' && limb(j)) { let top = i, d = 1; while (limb(J[J[top].p])) { top = J[top].p; d++; } if (!legs.includes(top)) legs.push(top);
+        const a = n.phase * 1.6 + legs.indexOf(top) * Math.PI; x += Math.sin(a) * 4 * d * sp; y -= Math.max(0, Math.cos(a)) * 2.5 * d * sp; }
       if (m === 'swim') y += Math.sin(t * .006 + x * .09) * 3;
       if (m === 'slither') y -= Math.abs(Math.sin(n.phase + x * .09)) * 6 * Math.max(sp, .3);
       return { x, y }; });
@@ -118,10 +141,10 @@ LS.npc = {
       Matter.Body.setVelocity(q, { x: c(x - q.position.x) + b.velocity.x, y: c(y - q.position.y) }); Matter.Body.setAngularVelocity(q, q.angularVelocity * .8);
     }
   },
-  draw(ctx) {
+  draw(ctx, inside) {
     const t = performance.now();
     for (const n of this.list) {
-      if (n.ride) continue;
+      if (n.ride || !!n.inside !== !!inside) continue;
       this.figure(ctx, n, t);
       const b = n.body;
       if (n.alive && n.health < 100) { ctx.fillStyle = '#ddd'; ctx.fillRect(b.position.x - 15, b.bounds.min.y - 18, 30, 4); ctx.fillStyle = n.health > 30 ? '#1fa971' : '#e8453c'; ctx.fillRect(b.position.x - 15, b.bounds.min.y - 18, 30 * Math.max(0, n.health) / 100, 4); }

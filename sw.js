@@ -1,4 +1,4 @@
-const CACHE = 'life-shape-v12';
+const CACHE = 'life-shape-v17';
 const CORE = ['./','index.html','auth.html','studio.html','manifest.webmanifest',
 'css/base.css','css/theme.css','css/landing.css','css/auth.css','css/navbar.css','css/studio.css',
 'js/core/config.js','js/core/theme.js','js/core/router.js','js/core/utils.js','js/core/pwa.js','js/core/storage.js','js/core/project.js',
@@ -7,7 +7,7 @@ const CORE = ['./','index.html','auth.html','studio.html','manifest.webmanifest'
 'js/objects/object-model.js','js/objects/joints.js','js/ui/maker.js','js/objects/shapes.js','js/objects/vehicles.js','js/objects/shape-editor.js','js/objects/subdivide.js',
 'js/characters/rig.js','js/characters/animator.js','js/characters/rules.js','js/characters/npc.js',
 'js/recording/recorder.js','js/recording/aspect-ratios.js','js/recording/export.js',
-'js/ui/toolbar.js','js/ui/properties-panel.js','js/ui/color-picker.js','js/ui/navbar.js','js/ui/landing-demo.js','js/ui/studio-boot.js','js/ui/joystick.js',
+'js/ui/toolbar.js','js/ui/catalog.js','js/ui/builder.js','js/characters/social.js','js/objects/buildings.js','js/ui/properties-panel.js','js/ui/color-picker.js','js/ui/navbar.js','js/ui/landing-demo.js','js/ui/studio-boot.js','js/ui/joystick.js',
 'assets/icons/icon-192.png','assets/icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())); });

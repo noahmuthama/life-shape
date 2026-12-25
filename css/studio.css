@@ -66,3 +66,16 @@ body.studio{min-height:0;overflow:hidden;position:fixed;inset:0;width:100%}
 .acts.hidden,.acts .hidden{display:none}
 .acts .btn{min-width:110px;min-height:48px}
 @media(max-width:700px){.acts{left:12px;bottom:calc(100px + env(safe-area-inset-bottom))}}
+
+#lib .libcard{max-height:92vh;overflow-y:auto}
+.maker{max-height:92vh;overflow-y:auto}
+#dockBtn{position:fixed;top:12px;right:12px;z-index:22}
+#dock{position:fixed;top:60px;right:12px;z-index:22;max-height:60vh;overflow-y:auto;background:rgba(255,255,255,.95);border-radius:12px;padding:8px;box-shadow:0 4px 18px rgba(10,27,61,.2)}
+#dock.hidden{display:none}
+#dock>div,#dock #acts{position:static!important;transform:none!important;display:flex;flex-direction:column;gap:6px;width:auto!important;max-width:none!important}
+#dock #acts.hidden{display:none}
+#builder{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:#eef2f8;color:#0a1b3d}
+#builder canvas{flex:1;min-height:0;width:100%;touch-action:none}
+.bbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px}
+.bbar input[type=number]{width:70px}
+.bhint{margin:0;padding:0 8px 8px;font-size:13px}

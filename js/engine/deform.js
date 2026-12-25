@@ -8,7 +8,9 @@ LS.deform = {
       for (const [b, other] of [[A, B], [B, A]]) {
         const pl = b.plugin; if (!pl) continue;
         if (pl.obj && !b.isStatic) { const q = this.q.get(pl.obj); if (!q || q.impact < speed * rm) this.q.set(pl.obj, { pt: { x: pt.x, y: pt.y }, impact: speed * rm }); }
-        if (pl.npc) LS.npc.hit(pl.npc, speed * (other.isStatic ? b.mass : Math.min(other.mass, 30)));
+        if (pl.obj && pl.obj.veh && speed > 11) { pl.obj.ex.broken = true; pl.obj.ex.dmg = (pl.obj.ex.dmg || 0) + (speed - 11) * 8; }
+        const onCar = other.plugin && (other.plugin.wheel || (other.plugin.obj && other.plugin.obj.veh)) && b.position.y < other.position.y;   // landing on a vehicle is safe
+        if (pl.npc && !onCar) LS.npc.hit(pl.npc, speed * (other.isStatic ? b.mass : Math.min(other.mass, 30)));
       }
     }
   },
