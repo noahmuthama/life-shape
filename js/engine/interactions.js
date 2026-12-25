@@ -15,7 +15,8 @@ LS.input = {
       const hit = this.tool === 'select' ? Matter.Query.point(LS.npc.bodies().reverse().concat(LS.objects.filter(o => !o.hidden).map(o => o.body).reverse()), w)[0] : null;
       if (hit && hit.plugin.npc) { LS.selectPerson(hit.plugin.npc); this.startGrab(hit, w); this.mode = 'grab'; }
       else if (hit) { const o = hit.plugin.obj; LS.select(o); if (dbl) { LS.editor.start(o); this.mode = 'edit'; return; } this.startGrab(hit, w); this.mode = 'grab'; }
-      else { if (this.tool === 'select') { LS.select(null); const b = LS.buildings.cur = LS.buildings.at(w) || null; if (b) { this.mode = 'bld'; this.bx = w.x; this.items = LS.buildings.contents(b); return; } } this.mode = 'pan'; canvas.classList.add('dragging'); }
+      else { this.tap = this.tool === 'select' ? p : null;
+        if (this.tool === 'select') { const b = LS.buildings.cur = LS.buildings.at(w) || null; if (b) { LS.select(null); this.mode = 'bld'; this.bx = w.x; this.items = LS.buildings.contents(b); return; } } this.mode = 'pan'; canvas.classList.add('dragging'); }
     });
     canvas.addEventListener('pointermove', e => {
       if (!pointers.has(e.pointerId)) return; const p = pos(e); pointers.set(e.pointerId, p);
@@ -27,7 +28,7 @@ LS.input = {
       else if (this.mode === 'grab' && this.grab) this.grab.pointA = { x: w.x, y: w.y };
       else if (this.mode === 'pan') { LS.camera.panBy(p.x - this.last.x, p.y - this.last.y); this.last = p; }
     });
-    const end = e => { if (this.mode === 'tap' && e.type === 'pointerup') { LS.joints.tap(LS.camera.toWorld(this.last.x, this.last.y)); this.mode = null; } pointers.delete(e.pointerId); if (!pointers.size) { this.stopGrab(); LS.editor.up(); this.mode = null; canvas.classList.remove('dragging'); } };
+    const end = e => { if (this.mode === 'pan' && this.tap && e.type === 'pointerup' && pointers.size === 1) { const q = pos(e); if (Math.hypot(q.x - this.tap.x, q.y - this.tap.y) < 8) LS.select(null); } this.tap = null; if (this.mode === 'tap' && e.type === 'pointerup') { LS.joints.tap(LS.camera.toWorld(this.last.x, this.last.y)); this.mode = null; } pointers.delete(e.pointerId); if (!pointers.size) { this.stopGrab(); LS.editor.up(); this.mode = null; canvas.classList.remove('dragging'); } };
     canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
     canvas.addEventListener('wheel', e => { e.preventDefault(); const p = pos(e); LS.camera.zoomAt(p.x, p.y, Math.exp(-e.deltaY * .0015)); }, { passive: false });
   },
@@ -38,5 +39,5 @@ LS.input = {
   },
   stopGrab() { if (this.grab) { Matter.Composite.remove(LS.world.engine.world, this.grab); this.grab = null; } }
 };
-LS.select = o => { LS.npc.selected = null; if (LS.editor.obj && LS.editor.obj !== o) LS.editor.stop(); LS.selected = o; LS.panel.refresh(); };
+LS.select = o => { LS.camera.free = false; LS.npc.selected = null; if (LS.editor.obj && LS.editor.obj !== o) LS.editor.stop(); LS.selected = o; LS.panel.refresh(); };
 LS.selectPerson = n => { LS.select(null); LS.npc.selected = n; LS.panel.refresh(); };

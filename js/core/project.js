@@ -11,7 +11,7 @@ LS.project = {
     const c = LS.camera, g = LS.world.settings;
     return { t: Date.now(), camera: { x: c.x, y: c.y, zoom: c.zoom }, gravity: { x: g.x, y: g.y }, inspectorOpen: !!LS.inspectorOpen, start: LS.scene.start,
       objs: LS.objects.map(o => ({ kind: o.kind, x: o.body.position.x, y: o.body.position.y, a: o.body.angle, r: o.r, verts: o.verts, color: o.color, veh: o.veh, state: o.state, hidden: o.hidden, ex: o.ex, props: o.props })),
-      npcs: LS.npc.list.map(n => ({ x: n.body.position.x, y: n.body.position.y, look: JSON.parse(JSON.stringify(n.look)), inside: !!n.inside, iy: n.iy, ride: n.ride ? LS.objects.indexOf(n.ride) : -1 })), matter: LS.particles.list.map(p => ({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: 0, vy: 0, T: Math.round(p.T), life: Math.round(p.life) })), buildings: LS.buildings.list.map(b => ({ x: b.x, open: b.open, parts: b.parts })), joints: LS.joints.data() };
+      npcs: LS.npc.list.map(n => ({ x: n.body.position.x, y: n.body.position.y, look: JSON.parse(JSON.stringify(n.look)), inside: !!n.inside, iy: n.iy, ride: n.ride ? LS.objects.indexOf(n.ride) : -1 })), matter: LS.particles.list.map(p => ({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: 0, vy: 0, T: Math.round(p.T), life: Math.round(p.life) })), buildings: LS.buildings.list.map(b => ({ x: b.x, open: b.open, cars: b.cars, parts: b.parts })), joints: LS.joints.data() };
   },
   clearWorld() { LS.objects.slice().forEach(o => LS.model.remove(o)); LS.npc.list.slice().forEach(n => LS.npc.remove(n)); LS.particles.clear(); LS.buildings.list = []; LS.select(null); },
   apply(d) {

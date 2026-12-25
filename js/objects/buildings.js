@@ -11,7 +11,7 @@
       if (t === 'house') a.push(P('roof', 0, -H - 35, w + 30, 70, '#e8453c', false, 'tri')); else if (t === 'factory') a.push(P('roof', w / 2 - 50, -H - 40, 30, 80, '#8b93a3')); else a.push(P('roof', 0, -H - 7, w + 16, 14, '#0a1b3d'));
       return a;
     },
-    clean(b) { const parts = b.parts && b.parts.length ? b.parts : this.preset(b.t, LS.utils.clamp(+b.width || 320, 200, 1600), LS.utils.clamp(Math.round(+b.floors) || 2, 1, 10), /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : undefined); return { x: +b.x || 0, parts: LS.parts.clean(parts), open: !!b.open }; },
+    clean(b) { const parts = b.parts && b.parts.length ? b.parts : this.preset(b.t, LS.utils.clamp(+b.width || 320, 200, 1600), LS.utils.clamp(Math.round(+b.floors) || 2, 1, 10), /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : undefined); return { x: +b.x || 0, cars: ['over', 'solid'].includes(b.cars) ? b.cars : 'pass', parts: LS.parts.clean(parts), open: !!b.open }; },
     bounds(b) { let a = b.parts.filter(p => p.role === 'wall' && !p.in); if (!a.length) a = b.parts; const q = a.map(box); return { l: b.x + Math.min(...q.map(v => v.l)), r: b.x + Math.max(...q.map(v => v.r)), t: Math.min(0, ...q.map(v => v.t)) }; },
     at(w) { return this.list.slice().reverse().find(b => { const e = this.bounds(b); return w.x > e.l && w.x < e.r && w.y < 0 && w.y > e.t - 40; }); },
     of(n) { return n.home && this.list.includes(n.home) ? n.home : this.at({ x: n.body.position.x, y: -5 }); },
@@ -26,7 +26,7 @@
       b.parts = b.parts.filter(p => !(p.in && p.role === 'furniture')); return b;
     },
     remove(b) { LS.npc.list.forEach(n => { if (n.home === b) { n.inside = false; n.home = null; } }); this.list.splice(this.list.indexOf(b), 1); if (this.cur === b) this.cur = null; },
-    holds(o) { const q = o.body.bounds; return this.list.some(b => { const e = this.bounds(b); return q.min.x > e.l - 2 && q.max.x < e.r + 2 && q.min.y > e.t - 2; }); },
+    holds(o) { if (o.veh) return false; const q = o.body.bounds; return this.list.some(b => { const e = this.bounds(b); return q.min.x > e.l - 2 && q.max.x < e.r + 2 && q.min.y > e.t - 2; }); },
     contents(b) { const e = this.bounds(b), inX = q => q.position.x > e.l && q.position.x < e.r; return LS.objects.filter(o => this.holds(o) && inX(o.body)).map(o => o.body).concat(LS.npc.list.filter(n => n.inside && inX(n.body)).map(n => n.body)); },
     move(b, dx, items) { b.x += dx; for (const q of items) Matter.Body.setPosition(q, { x: q.position.x + dx, y: q.position.y }); },
     step() {
@@ -42,21 +42,24 @@
         if (!n.inside) continue; const b = this.of(n); if (!b) { n.inside = false; continue; } n.home = b;
         const e = this.bounds(b), r = (q.bounds.max.x - q.bounds.min.x) / 2; let x = LS.utils.clamp(q.position.x, e.l + r, e.r - r), feet = n.iy === undefined ? q.position.y + half : n.iy;
         for (const p of b.parts) if (p.in && p.role === 'wall') { const w = box(p); if (feet > w.t + 4 && feet - 2 * half < w.b && x + r > b.x + w.l && x - r < b.x + w.r) x = q.position.x < b.x + p.x ? b.x + w.l - r : b.x + w.r + r; }
-        let floor = 0, stair = null;
+        const pad = n === LS.npc.selected ? LS.pad : {};
+        let floor = 0, stair = null, step = null;
         for (const p of b.parts) { const s = box(p), lx = x - b.x; if (lx < s.l || lx > s.r) continue;
-          if (p.role === 'stairs') { const u = (lx - s.l) / p.w, y = s.b - (p.flip ? 1 - u : u) * p.h; if (Math.abs(y - feet) < 18) stair = y; }
+          if (p.role === 'stairs') { const u = (lx - s.l) / (s.r - s.l), y = s.b - (p.flip ? 1 - u : u) * (s.b - s.t);
+            if (Math.abs(y - feet) < (n.stair === p ? 40 : 18) && !(pad.d && y < feet - 1)) { stair = y; step = p; } }   // holding down: don't start climbing
           if (p.role === 'floor' && s.t >= feet - 8 && s.t < floor) floor = s.t; }
-        const goal = stair !== null ? stair : floor, pad = n === LS.npc.selected ? LS.pad : {};
+        const goal = stair !== null ? stair : floor, kept = step && n.stair === step;
         n.vy = (n.vy || 0) + .55; if (pad.u && n.ground && n.vy >= 0) n.vy = -8;
         feet += n.vy; n.ground = false;
-        if (n.vy >= 0 && (feet >= goal || (stair !== null && goal - feet < 14))) { feet = goal; n.vy = 0; n.ground = true; }
+        if (n.vy >= 0 && (feet >= goal || (stair !== null && goal - feet < (kept ? 40 : 14)))) { feet = goal; n.vy = 0; n.ground = true; }
+        n.stair = n.ground ? step : null;
         n.iy = feet; M.setPosition(q, { x, y: feet - half }); M.setVelocity(q, { x: q.velocity.x, y: 0 });
       }
     },
     back(ctx, b) {
       const e = this.bounds(b); ctx.fillStyle = '#eef2f8'; ctx.fillRect(e.l, e.t, e.r - e.l, -e.t); ctx.save(); ctx.translate(b.x, 0);
       for (const p of b.parts) if (p.in) { if (p.role !== 'stairs') { LS.parts.draw(ctx, p); continue; }
-        const s = box(p), n = Math.max(3, Math.round(p.h / 12)); ctx.fillStyle = p.c; for (let i = 0; i < n; i++) { const h = (i + 1) * p.h / n, x = p.flip ? s.r - (i + 1) * p.w / n : s.l + i * p.w / n; ctx.fillRect(x, s.b - h, p.w / n + .5, 5); } }
+        const s = box(p), W = p.w, H = p.h, n = Math.max(3, Math.round(H / 12)); ctx.fillStyle = p.c; for (let i = 0; i < n; i++) { const h = (i + 1) * H / n, x = p.flip ? s.r - (i + 1) * W / n : s.l + i * W / n; ctx.fillRect(x, s.b - h, W / n + .5, 5); } }
       ctx.restore();
     },
     front(ctx, b) {
@@ -76,8 +79,9 @@
     }
   };
   const ui = document.createElement('div'); ui.id = 'bbox';
-  ui.innerHTML = '<button class="btn"></button><button class="btn"></button><button class="btn">Edit building</button><button class="btn">Delete building</button>'; document.body.appendChild(ui);
-  const [go, wall, edit, del] = ui.children;
+  ui.innerHTML = '<button class="btn"></button><button class="btn"></button><button class="btn">Edit building</button><button class="btn">Delete building</button><button class="btn"></button>'; document.body.appendChild(ui);
+  const [go, wall, edit, del, cars] = ui.children, names = { pass: 'Cars: drive past', over: 'Cars: drive over', solid: 'Cars: stop at wall' };
+  cars.onclick = () => { const b = B.cur, k = Object.keys(names); if (b) { b.cars = k[(k.indexOf(b.cars) + 1) % k.length]; cars.textContent = names[b.cars]; } };
   go.onclick = () => { const n = LS.npc.selected; if (n) B.use(n); };
   wall.onclick = () => { if (B.cur) B.cur.open = !B.cur.open; };
   edit.onclick = () => { if (B.cur) LS.builder('building', B.cur); };
@@ -85,6 +89,6 @@
   setInterval(() => {
     const n = LS.npc.selected, door = n && B.doorAt(n); if (door) B.cur = door.b; if (!B.list.includes(B.cur)) B.cur = null;
     go.style.display = door ? '' : 'none'; go.textContent = n && n.inside ? 'Go outside' : 'Go inside';
-    [wall, edit, del].forEach(e => e.style.display = B.cur ? '' : 'none'); wall.textContent = B.cur && B.cur.open ? 'Show outside' : 'See inside';
+    if (B.cur) cars.textContent = names[B.cur.cars]; [wall, edit, del, cars].forEach(e => e.style.display = B.cur ? '' : 'none'); wall.textContent = B.cur && B.cur.open ? 'Show outside' : 'See inside';
   }, 160);
 })();

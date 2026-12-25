@@ -19,7 +19,7 @@ LS.builder = function (kind, edit) {
   const parts = LS.parts.clean(edit ? (car ? edit.ex.parts : edit.parts) : starter());
   let inside = false, sel = -1, zoom = car ? 2 : 1, panX = 0, panY = 0, drag = null;
   const el = document.createElement('div'); el.id = 'builder';
-  el.innerHTML = `<div class="bbar">${car ? '<strong>Your vehicle</strong>' : '<select data-tab><option value="0">Exterior</option><option value="1">Interior</option></select>'}<select data-role></select><select data-shape><option value="rect">Box</option><option value="circle">Round</option><option value="tri">Triangle</option></select><button class="btn" data-add>Add</button><input data-zoom type="range" min="0.3" max="4" step="0.1" value="${zoom}" aria-label="Zoom"><button class="btn ghost" data-clear>Start empty</button><button class="btn" data-ok>${edit ? 'Save' : 'Add to world'}</button><button class="btn ghost" data-x>Close</button></div><canvas></canvas>
+  el.innerHTML = `<div class="bbar">${car ? '<strong>Your vehicle</strong>' : '<select data-tab><option value="0">Exterior</option><option value="1">Interior</option></select><select data-cars aria-label="Cars"><option value="pass">Cars drive past</option><option value="over">Cars drive over</option><option value="solid">Cars stop at wall</option></select>'}<select data-role></select><select data-shape><option value="rect">Box</option><option value="circle">Round</option><option value="tri">Triangle</option></select><button class="btn" data-add>Add</button><input data-zoom type="range" min="0.3" max="4" step="0.1" value="${zoom}" aria-label="Zoom"><button class="btn ghost" data-clear>Start empty</button><button class="btn" data-ok>${edit ? 'Save' : 'Add to world'}</button><button class="btn ghost" data-x>Close</button></div><canvas></canvas>
   <div class="bbar bsel"><label>Length <input data-k="w" type="number"></label><label>Height <input data-k="h" type="number"></label><label>Turn <input data-k="r" type="number" step="5"></label><label>Colour <input data-k="c" type="color"></label><label class="bflip">Flip <input data-k="flip" type="checkbox"></label><button class="btn ghost" data-dup>Copy</button><button class="btn ghost" data-del>Delete</button></div><p class="bhint"></p>`;
   document.body.appendChild(el);
   const q = s => el.querySelector(s), cv = q('canvas'), ctx = cv.getContext('2d');
@@ -57,10 +57,13 @@ LS.builder = function (kind, edit) {
       const body = list.filter(p => p.role === 'body'); if (!body.length) return alert('Add at least one body shape.');
       const hull = Matter.Vertices.hull(body.flatMap(p => LS.parts.points(p))), m = Matter.Vertices.centre(hull); list.forEach(p => { p.x -= m.x; p.y -= m.y; });
       if (edit && LS.objects.includes(edit)) { (edit.riders || []).slice().forEach(n => LS.vehicles.exit(n)); LS.model.remove(edit); }
+      const touch = edit && edit.ex.contact;
       LS.vehicles.add('custom', { d: hull.map(v => `${Math.round(v.x - m.x)},${Math.round(v.y - m.y)}`).join(' '), parts: list, cap: list.filter(p => p.role === 'seat').length });
-    } else if (edit) { const made = LS.buildings.add('custom', { parts: list }, edit.x); made.open = edit.open; LS.buildings.remove(edit); LS.buildings.cur = made; }
-    else LS.buildings.add('custom', { parts: list.length ? list : undefined }, c.x);
+      if (touch) LS.selected.ex.contact = true;
+    } else if (edit) { const made = LS.buildings.add('custom', { parts: list }, edit.x); made.open = edit.open; made.cars = q('[data-cars]').value; LS.buildings.remove(edit); LS.buildings.cur = made; }
+    else LS.buildings.add('custom', { parts: list.length ? list : undefined }, c.x).cars = q('[data-cars]').value;
     el.remove();
   };
+  if (!car && edit) q('[data-cars]').value = edit.cars;
   tab(); requestAnimationFrame(loop);
 };

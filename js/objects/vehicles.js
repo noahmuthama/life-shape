@@ -16,6 +16,20 @@
   const rot = (x, y, a) => ({ x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) });
   const at = (o, x, y) => { const r = rot(x, y, o.body.angle); return { x: o.body.position.x + r.x, y: o.body.position.y + r.y }; };
   const rigs = new Map(); let gid = 1000;
+  // Vehicles pass each other. A pair collides only if one has contact switched on AND they meet hard enough.
+  const HIT = 3.5, met = new Map(), canCollide = M.Detector.canCollide;   // HIT: closing speed, pixels per physics step
+  M.Detector.canCollide = (a, b) => a.veh && b.veh && a.veh !== b.veh ? !!(met.get(a.veh) && met.get(a.veh).get(b.veh)) && a.mask !== 0 && b.mask !== 0 : canCollide(a, b);
+  const meet = () => {   // decide once, as two vehicles reach each other; remember until they part
+    const list = [...rigs.keys()], span = o => [o.body].concat(rigs.get(o).w).reduce((s, p) => ({ l: Math.min(s.l, p.bounds.min.x), r: Math.max(s.r, p.bounds.max.x), t: Math.min(s.t, p.bounds.min.y), b: Math.max(s.b, p.bounds.max.y) }), { l: 1e9, r: -1e9, t: 1e9, b: -1e9 });
+    const set = (a, b, v) => { if (!met.has(a)) met.set(a, new Map()); met.get(a).set(b, v); };
+    for (const o of met.keys()) if (!rigs.has(o)) met.delete(o);
+    list.forEach((a, i) => list.slice(i + 1).forEach(b => {
+      const p = span(a), q = span(b), u = a.body.velocity, v = b.body.velocity, speed = Math.hypot(u.x - v.x, u.y - v.y), m = speed + 2;
+      if (p.r + m < q.l || q.r + m < p.l || p.b + m < q.t || q.b + m < p.t) { if (met.has(a)) met.get(a).delete(b); if (met.has(b)) met.get(b).delete(a); return; }
+      if (met.has(a) && met.get(a).has(b)) return;
+      const hit = !!(a.ex.contact || b.ex.contact) && speed >= HIT; set(a, b, hit); set(b, a, hit);
+    }));
+  };
   const V = LS.vehicles = {
     types: T, claw: {},
     add(type, opt) {
@@ -24,8 +38,8 @@
       o.body = LS.shapes.make(o, c.x, Math.min(c.y, -150));
       // never appear inside a building: start to the right of any building in the way
       const b = o.body.bounds, half = (b.max.x - b.min.x) / 2 + 20; let x = c.x;
-      for (const e of LS.buildings.list.map(q => LS.buildings.bounds(q)).sort((p, q) => p.l - q.l)) if (x + half > e.l && x - half < e.r) x = e.r + half;
-      if (x !== c.x) { M.Body.setPosition(o.body, { x, y: o.body.position.y }); LS.camera.x += x - c.x; }
+      for (const e of LS.buildings.list.filter(q => q.cars !== 'pass').map(q => LS.buildings.bounds(q)).sort((p, q) => p.l - q.l)) if (x + half > e.l && x - half < e.r) x = e.r + half;
+      if (x !== c.x) { M.Body.setPosition(o.body, { x, y: o.body.position.y }); if (!LS.recorder.active) LS.camera.x += x - c.x; }
       M.Composite.add(LS.world.engine.world, o.body);
       const m = LS.model.create(o.body, 'poly', opt.color || LS.shapes.palette[LS.objects.length % 8], { ex: { parts: opt.parts, dmg: 0, s: k, h: opt.h || 1, w: opt.w || 1, n: opt.n, d: opt.d, cap: opt.cap, fuel: opt.fuel || 'petrol', dir: 1, reach: 110 }, verts: o.verts, veh: type });
       Object.assign(m.props, { mass: T[type][5], hardness: 14 * T[type][5] }); LS.model.applyProps(m); LS.select(m);
@@ -35,13 +49,24 @@
       o.verts = o.verts.map(v => ({ x: -v.x, y: v.y })).reverse(); o.ex.dir = -(o.ex.dir || 1); if (o.arm) o.arm.x *= -1;
       LS.shapes.rebuild(o, false);
     },
-    block(o, r) {   // buildings are solid to vehicles
+    block(o, r, dir) {   // each building says: cars pass by, drive over, or stop
       if (o.body.isStatic) return;
       const all = [o.body].concat(r.w), edge = (k, a, f) => f(...all.map(p => p.bounds[k][a]));
       const l = edge('min', 'x', Math.min), rt = edge('max', 'x', Math.max), top = edge('min', 'y', Math.min), bot = edge('max', 'y', Math.max);
       const shift = (dx, dy) => all.forEach(p => M.Body.setPosition(p, { x: p.position.x + dx, y: p.position.y + dy }));
+      const cx = (l + rt) / 2, half = (rt - l) / 2;
+      for (const q of LS.buildings.list) {   // drive over: a ramp up to the roof on both sides
+        if (q.cars !== 'over') continue;
+        const e = LS.buildings.bounds(q), H = -Math.min(e.t, ...q.parts.filter(p => !p.in).map(p => p.y - p.h / 2));
+        const out = Math.max(0, e.l - cx - half, cx - half - e.r), surface = -H * Math.max(0, 1 - out / H);
+        if (out >= H || bot <= surface) continue;
+        shift(0, surface - bot);
+        all.forEach(p => M.Body.setVelocity(p, { x: dir ? dir * 6 : p.velocity.x * .97, y: Math.min(0, p.velocity.y) }));
+        M.Body.setAngularVelocity(o.body, o.body.angularVelocity * .5);
+        return;
+      }
       const walls = [];   // buildings closer together than the vehicle count as one
-      for (const e of LS.buildings.list.map(q => LS.buildings.bounds(q)).sort((p, q) => p.l - q.l)) { const last = walls[walls.length - 1]; if (last && e.l - last.r < rt - l) { last.r = Math.max(last.r, e.r); last.t = Math.min(last.t, e.t); } else walls.push(e); }
+      for (const e of LS.buildings.list.filter(q => q.cars === 'solid').map(q => LS.buildings.bounds(q)).sort((p, q) => p.l - q.l)) { const last = walls[walls.length - 1]; if (last && e.l - last.r < rt - l) { last.r = Math.max(last.r, e.r); last.t = Math.min(last.t, e.t); } else walls.push(e); }
       for (const e of walls) {
         if (rt <= e.l || l >= e.r || bot <= e.t || top >= 0) continue;
         const vy = o.body.velocity.y;
@@ -62,7 +87,7 @@
           const c = M.Constraint.create({ bodyA: o.body, pointA: rot(x, wy, o.body.angle), bodyB: w, length: 0, stiffness: 1 }); r.w.push(w); r.c.push(c); M.Composite.add(LS.world.engine.world, [w, c]); }
         rigs.set(o, r);
       }
-      const g = o.group || r.g; o.body.parts.concat(r.w).forEach(p => p.collisionFilter.group = g);
+      const g = o.group || r.g; o.body.parts.concat(r.w).forEach(p => { p.collisionFilter.group = g; p.collisionFilter.veh = o; });
       return r;
     },
     active() { const n = LS.npc.selected; if (n) return n.ride || null; const o = LS.selected; return o && o.veh && o.riders && o.riders.length ? o : null; },
@@ -87,7 +112,7 @@
           const xs = o.verts.map(v => v.x); fx.push({ x: at(o, fwd > 0 ? Math.min(...xs) : Math.max(...xs), 14).x, y: at(o, fwd > 0 ? Math.min(...xs) : Math.max(...xs), 14).y, vx: -fwd * 1.5, vy: -.3, a: .8 }); }
         o.riders.forEach(n => B.setPosition(n.body, b.position));
         if (!r) continue;
-        this.block(o, r);
+        this.block(o, r, dir);
         const m = b.mass + r.w.length * 1.5, push = (x, y) => B.applyForce(b, b.position, { x, y });
         o.fire = false; if (o.veh === 'rocket') o.power = LS.utils.clamp((o.power || 0) + (on && pad.u ? .016 : -.06), 0, 1);
         if (o.veh === 'rocket') {
@@ -109,9 +134,12 @@
         const p = at(o, 0, -20); if (Math.random() < .3) fx.push({ x: p.x, y: p.y, vx: Math.random() - .5, vy: -2, a: .8 });
         if (d >= 70) { fx.push({ x: p.x + Math.random() * 40 - 20, y: p.y, vx: 0, vy: -2.5, a: 1 }); o.ex.dmg += .05; }
         if (o.ex.dmg >= 100) this.explode(o); }
-      this.smoke();
-      const n = LS.npc.selected, f = act ? act.body : n && n.body, cam = LS.camera;
-      if (f && f.speed > 1) { const dx = f.position.x - cam.x, dy = f.position.y - cam.y, mx = cam.W * .25 / cam.zoom, my = cam.H * .25 / cam.zoom;
+      meet(); this.smoke();
+      const n = LS.npc.selected, sel = LS.selected, rec = LS.recorder.active, cam = LS.camera;
+      if (pad.l || pad.r || pad.u || pad.d) cam.free = false;
+      const held = cam.free || LS.input.mode === 'grab' || LS.input.mode === 'edit' || LS.input.mode === 'pan';
+      const f = held ? null : n ? (n.ride || n).body : sel && LS.objects.includes(sel) ? sel.body : null;
+      if (f && f.speed > 1) { const dx = f.position.x - cam.x, dy = f.position.y - cam.y, view = rec ? LS.recorder.rect() : null, mx = (view ? view.w * .2 : cam.W * .25) / cam.zoom, my = (view ? view.h * .2 : cam.H * .25) / cam.zoom;
         cam.x += dx - LS.utils.clamp(dx, -mx, mx); cam.y += dy - LS.utils.clamp(dy, -my, my); }
     },
     explode(o) {
@@ -204,7 +232,7 @@
     }
   };
   const box = document.createElement('div'); box.id = 'vbox'; box.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:20;white-space:nowrap';
-  box.innerHTML = '<button class="btn" data-a="ride"></button><button class="btn" data-a="turn">Turn ⇄</button><button class="btn" data-a="less">Seat −</button><button class="btn" data-a="more">Seat +</button><button class="btn" data-a="edit">Edit vehicle</button>' + [['l', '◀'], ['u', '▲'], ['d', '▼'], ['r', '▶']].map(([k, s]) => `<button class="btn" data-k="${k}" style="touch-action:none" aria-label="Claw ${k}">${s}</button>`).join('') + '<button class="btn" data-a="claw">Claw grab</button><button class="btn" data-t="-1" style="touch-action:none">Throttle −</button><button class="btn" data-t="1" style="touch-action:none">Throttle +</button><span class="btn" data-a="hud"></span>';
+  box.innerHTML = '<button class="btn" data-a="ride"></button><button class="btn" data-a="turn">Turn ⇄</button><button class="btn" data-a="less">Seat −</button><button class="btn" data-a="more">Seat +</button><button class="btn" data-a="edit">Edit vehicle</button><button class="btn" data-a="contact"></button>' + [['l', '◀'], ['u', '▲'], ['d', '▼'], ['r', '▶']].map(([k, s]) => `<button class="btn" data-k="${k}" style="touch-action:none" aria-label="Claw ${k}">${s}</button>`).join('') + '<button class="btn" data-a="claw">Claw grab</button><button class="btn" data-t="-1" style="touch-action:none">Throttle −</button><button class="btn" data-t="1" style="touch-action:none">Throttle +</button><span class="btn" data-a="hud"></span>';
   document.body.appendChild(box);
   box.querySelectorAll('[data-k]').forEach(b => { b.onpointerdown = () => V.claw[b.dataset.k] = 1; b.onpointerup = b.onpointerleave = b.onpointercancel = () => V.claw[b.dataset.k] = 0; });
   box.querySelectorAll('[data-t]').forEach(b => { b.onpointerdown = () => V.claw.t = +b.dataset.t; b.onpointerup = b.onpointerleave = b.onpointercancel = () => V.claw.t = 0; });
@@ -215,10 +243,11 @@
   const cur = () => V.active() || (LS.selected && LS.selected.veh ? LS.selected : null);
   box.querySelector('[data-a=turn]').onclick = () => { const o = cur(); if (o) V.flip(o); };
   [['less', -1], ['more', 1]].forEach(([a, d]) => box.querySelector(`[data-a=${a}]`).onclick = () => { const o = cur(); if (o) o.ex.cap = LS.utils.clamp(V.cap(o) + d, 0, 6); });
+  const contact = box.querySelector('[data-a=contact]'); contact.onclick = () => { const o = cur(); if (o) { o.ex.contact = !o.ex.contact; contact.textContent = o.ex.contact ? 'Contact: on' : 'Contact: off'; } };
   const ed = box.querySelector('[data-a=edit]'); ed.onclick = () => { const o = cur(); if (o && o.ex.parts) LS.builder('vehicle', o); };
   setInterval(() => {
     show(ed, cur() && cur().ex.parts);
-    const v = cur(); box.querySelectorAll('[data-a=turn],[data-a=less],[data-a=more]').forEach(b => show(b, v)); if (v) box.querySelector('[data-a=more]').textContent = `Seat + (${V.cap(v)})`;
+    const v = cur(); show(contact, v); if (v) contact.textContent = v.ex.contact ? 'Contact: on' : 'Contact: off'; box.querySelectorAll('[data-a=turn],[data-a=less],[data-a=more]').forEach(b => show(b, v)); if (v) box.querySelector('[data-a=more]').textContent = `Seat + (${V.cap(v)})`;
     const n = LS.npc.selected, o = V.active(), label = n ? (n.ride ? 'Get out' : V.near(n) ? 'Get in' : '') : o ? 'Get out' : '';
     ride.textContent = label; show(ride, label);
     const k = V.picker(), plane = o && o.veh === 'plane';

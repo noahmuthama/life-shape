@@ -9,6 +9,6 @@ LS.camera = {
     const after = this.toWorld(sx, sy);
     this.x += before.x - after.x; this.y += before.y - after.y;
   },
-  panBy(dx, dy) { this.x -= dx / this.zoom; this.y -= dy / this.zoom; },
-  home() { this.x = 0; this.y = -160; this.zoom = 1; }
+  panBy(dx, dy) { this.free = true; this.x -= dx / this.zoom; this.y -= dy / this.zoom; },
+  home() { this.free = true; this.x = 0; this.y = -160; this.zoom = 1; }
 };
