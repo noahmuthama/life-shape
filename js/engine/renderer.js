@@ -11,17 +11,17 @@ LS.renderer = {
   },
   draw() {
     const { ctx, dpr } = this, cam = LS.camera;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cam.W, cam.H);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); LS.nature.sky(ctx);
     ctx.setTransform(dpr * cam.zoom, 0, 0, dpr * cam.zoom, dpr * (cam.W / 2 - cam.x * cam.zoom), dpr * (cam.H / 2 - cam.y * cam.zoom));
     ctx.fillStyle = '#000'; const left = cam.x - cam.W / cam.zoom, w = cam.W * 2 / cam.zoom;
     ctx.fillRect(left, 0, w, Math.max(3, 3 / cam.zoom)); // the land: one black line, always filling the view
     const inside = LS.objects.filter(o => LS.buildings.holds(o));
     for (const b of LS.buildings.list) LS.buildings.back(ctx, b);
-    inside.forEach(o => this.drawObject(o)); LS.vehicles.draw(ctx, inside, true); LS.npc.draw(ctx, true);
+    LS.nature.back(ctx); inside.forEach(o => this.drawObject(o)); LS.vehicles.draw(ctx, inside, true); LS.npc.draw(ctx, true);
     for (const b of LS.buildings.list) LS.buildings.front(ctx, b);
     for (const o of LS.objects) if (!inside.includes(o)) this.drawObject(o);
     LS.vehicles.draw(ctx, inside, false); LS.joints.drawMark(ctx);
-    LS.npc.draw(ctx); LS.particles.draw(ctx); LS.recorder.grab(); LS.recorder.overlay(ctx, dpr);
+    LS.npc.draw(ctx); LS.particles.draw(ctx); LS.nature.front(ctx); LS.recorder.grab(); LS.recorder.overlay(ctx, dpr);
   },
   drawObject(o) {
     if (o.hidden || (o.ex.parts && LS.editor.obj !== o)) return;

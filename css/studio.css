@@ -103,3 +103,5 @@ body.studio{min-height:0;overflow:hidden;position:fixed;inset:0;width:100%}
     background:linear-gradient(var(--bar) 40%,transparent) top/100% 40px no-repeat local,linear-gradient(transparent,var(--bar) 60%) bottom/100% 40px no-repeat local,
       linear-gradient(rgba(10,27,61,.28),transparent) top/100% 16px no-repeat scroll,linear-gradient(transparent,rgba(10,27,61,.28)) bottom/100% 16px no-repeat scroll,var(--bar)}
 }
+
+.pad{display:block;touch-action:none;cursor:grab}.pad.hidden{display:none}.pad .knob{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;border-radius:50%;background:var(--accent);pointer-events:none}

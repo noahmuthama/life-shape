@@ -6,8 +6,7 @@
   const [greet, fight] = box.children, person = n => n && n.look.kind !== 'creature' && !n.ride;
   const other = n => LS.npc.list.find(m => m !== n && person(m) && !!m.inside === !!n.inside && Math.abs(m.body.position.x - n.body.position.x) < 70 && Math.abs(m.body.position.y - n.body.position.y) < 40);
   const act = k => { const n = LS.npc.selected, m = n && other(n); if (!m) return; n.facing = m.body.position.x < n.body.position.x ? -1 : 1; m.facing = -n.facing;
-    const t0 = performance.now(), ms = k === 'fight' ? 3600 : 1800; n.act = { k, t0, ms, lag: 0 }; m.act = { k, t0, ms, lag: 300 };
-    if (k === 'fight') [600, 1500, 2400].forEach(d => setTimeout(() => { m.health -= 7; n.health -= 3; }, d)); };
+    n.pose = m.pose = null; const ms = k === 'fight' ? 3600 : 1800; n.act = { k, el: 0, ms, lag: 0, other: m }; m.act = { k, el: 0, ms, lag: 300 }; };
   greet.onclick = () => act('greet'); fight.onclick = () => act('fight');
   const all = [box, document.getElementById('bbox'), document.getElementById('vbox'), document.getElementById('acts')];
   all.forEach(e => dock.appendChild(e)); document.body.append(dock, main);

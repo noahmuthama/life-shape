@@ -7,6 +7,7 @@ LS.recorder = {
     const [a, b] = LS.aspectratios.list[this.ratio], long = 1280, ow = a >= b ? long : Math.round(long * a / b), oh = a >= b ? Math.round(long * b / a) : long;
     this.off = Object.assign(document.createElement('canvas'), { width: ow, height: oh }); this.octx = this.off.getContext('2d');
     const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)), chunks = [];
+    if (!mime) return alert('This browser cannot record video. Try Chrome.');
     this.mr = new MediaRecorder(this.off.captureStream(30), { mimeType: mime, videoBitsPerSecond: 6e6 });
     this.mr.ondataavailable = e => e.data.size && chunks.push(e.data);
     this.mr.onstop = () => { const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob(chunks, { type: mime })); l.download = 'life-shape.' + (mime.includes('mp4') ? 'mp4' : 'webm'); l.click(); };

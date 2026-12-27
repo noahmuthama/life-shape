@@ -11,14 +11,14 @@ LS.project = {
     const c = LS.camera, g = LS.world.settings;
     return { t: Date.now(), camera: { x: c.x, y: c.y, zoom: c.zoom }, gravity: { x: g.x, y: g.y }, inspectorOpen: !!LS.inspectorOpen, start: LS.scene.start,
       objs: LS.objects.map(o => ({ kind: o.kind, x: o.body.position.x, y: o.body.position.y, a: o.body.angle, r: o.r, verts: o.verts, color: o.color, veh: o.veh, state: o.state, hidden: o.hidden, ex: o.ex, props: o.props })),
-      npcs: LS.npc.list.map(n => ({ x: n.body.position.x, y: n.body.position.y, look: JSON.parse(JSON.stringify(n.look)), inside: !!n.inside, iy: n.iy, ride: n.ride ? LS.objects.indexOf(n.ride) : -1 })), matter: LS.particles.list.map(p => ({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: 0, vy: 0, T: Math.round(p.T), life: Math.round(p.life) })), buildings: LS.buildings.list.map(b => ({ x: b.x, open: b.open, cars: b.cars, parts: b.parts })), joints: LS.joints.data() };
+      npcs: LS.npc.list.filter(n => n.alive).map(n => ({ x: n.body.position.x, y: n.body.position.y, look: JSON.parse(JSON.stringify(n.look)), inside: !!n.inside, iy: n.iy, health: n.health, pose: n.pose, ride: n.ride ? LS.objects.indexOf(n.ride) : -1 })), matter: LS.particles.list.map(p => ({ k: p.k, x: Math.round(p.x), y: Math.round(p.y), vx: 0, vy: 0, T: Math.round(p.T), life: Math.round(p.life) })), buildings: LS.buildings.list.map(b => ({ x: b.x, open: b.open, cars: b.cars, parts: b.parts })), joints: LS.joints.data(), nature: LS.nature.data() };
   },
   clearWorld() { LS.objects.slice().forEach(o => LS.model.remove(o)); LS.npc.list.slice().forEach(n => LS.npc.remove(n)); LS.particles.clear(); LS.buildings.list = []; LS.select(null); },
   apply(d) {
-    this.clearWorld(); LS.scene.start = (d && d.start) || null; LS.buildings.list = ((d && d.buildings) || []).map(b => LS.buildings.clean(b));
+    this.clearWorld(); LS.nature.load(d && d.nature); LS.scene.start = (d && d.start) || null; LS.buildings.list = ((d && d.buildings) || []).map(b => LS.buildings.clean(b));
     if (!d) { Object.assign(LS.world.settings, { x: 0, y: 1 }); LS.world.applySettings(); return LS.camera.home(); }
     Object.assign(LS.camera, d.camera); LS.world.settings.x = d.gravity.x; LS.world.settings.y = d.gravity.y; LS.world.applySettings();
-    d.objs.forEach(s => LS.shapes.restore(s)); (d.npcs || []).forEach(s => { const n = LS.npc.add(s.x, s.y, s.look, s.color), v = LS.objects[s.ride]; if (n) { n.inside = !!s.inside; n.iy = Number.isFinite(s.iy) ? s.iy : undefined; } if (n && v && v.veh) LS.vehicles.enter(n, v); }); LS.joints.load(d.joints); LS.particles.list = (d.matter || []).filter(p => LS.elements[p.k]).map(p => Object.assign({}, p));
+    d.objs.forEach(s => LS.shapes.restore(s)); (d.npcs || []).forEach(s => { const n = LS.npc.add(s.x, s.y, s.look, s.color), v = LS.objects[s.ride]; if (n) { if (s.health > 0) n.health = Math.min(100, s.health); n.pose = ['crouch', 'bend', 'kneel', 'sit', 'lie'].includes(s.pose) ? s.pose : null; n.inside = !!s.inside; n.iy = Number.isFinite(s.iy) ? s.iy : undefined; } if (n && v && v.veh) LS.vehicles.enter(n, v); }); LS.joints.load(d.joints); LS.particles.list = (d.matter || []).filter(p => LS.elements[p.k]).map(p => Object.assign({}, p));
   },
   async init() {
     await LS.library.init(); const d = await LS.store.get(this.key);
