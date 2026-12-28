@@ -9,9 +9,13 @@
     picker: ['Picker', '-80,0 30,0 30,-35 65,-35 80,0 80,20 -80,20', [.18, .82], 18, 1, 25],
     plane: ['Aeroplane', '-90,-48 -72,-48 -48,-15 36,-15 70,-9 94,3 72,14 -66,13 -88,0', [.35, .78], 9, 2, 8],
     custom: ['Build your own', '-80,0 10,0 28,-34 55,-34 75,0 80,0 80,22 -80,22', [.18, .82], 16, 2, 10],
+    boat: ['Boat', '-100,-6 100,-6 68,30 -72,30', [], 0, 2, 12],
+    drill: ['Drill rig', '-70,-12 -20,-12 -20,-38 25,-38 40,-6 60,-6 60,18 -70,18', [.18, .82], 18, 1, 18],
+    collector: ['Soil collector', '-80,-34 -66,-34 -66,-4 6,-4 6,-36 38,-36 54,-6 70,-6 70,16 -80,16', [.18, .82], 17, 1, 14],
+    press: ['Shape press', '-75,-50 -15,-50 -15,-6 25,-6 25,-38 55,-38 72,-6 72,18 -75,18', [.18, .82], 18, 1, 24],
       rocket: ['Rocket', '0,-80 20,-45 20,30 36,55 -36,55 -20,30 -20,-45', [], 0, 1, 8]
   };
-  const win = { car: [[-18,-27,18,22],[4,-27,18,22]], pickup: [[29,-35,14,25],[13,-35,14,25]], lorry: [[72,-53,17,28],[53,-53,17,28]], picker: [[35,-31,28,27]], plane: [[18,-11,17,15],[-6,-11,17,15]], rocket: [[-13,-42,26,28]] };
+  const win = { car: [[-18,-27,18,22],[4,-27,18,22]], pickup: [[29,-35,14,25],[13,-35,14,25]], lorry: [[72,-53,17,28],[53,-53,17,28]], picker: [[35,-31,28,27]], plane: [[18,-11,17,15],[-6,-11,17,15]], rocket: [[-13,-42,26,28]], drill: [[-14,-33,30,24]], collector: [[10,-31,24,23]], press: [[29,-33,24,23]], boat: [[-32,-36,26,24], [6,-36,26,24]] };
   let fx = [];
   const rot = (x, y, a) => ({ x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) });
   const at = (o, x, y) => { const r = rot(x, y, o.body.angle); return { x: o.body.position.x + r.x, y: o.body.position.y + r.y }; };
@@ -38,7 +42,7 @@
     add(type, opt) {
       opt = opt || {}; const k = opt.s || 1;
       const c = LS.camera.toWorld(LS.camera.W / 2, LS.camera.H * .3), o = { kind: 'poly', verts: P(opt.d || T[type][1]).map(v => ({ x: v.x * k, y: v.y * k * (opt.h || 1) })) };
-      o.body = LS.shapes.make(o, c.x, Math.min(c.y, -150));
+      o.body = LS.shapes.make(o, c.x, Math.min(c.y, LS.terrain.y(c.x) - 150));
       // never appear inside a building: start to the right of any building in the way
       const b = o.body.bounds, half = (b.max.x - b.min.x) / 2 + 20; let x = c.x;
       for (const e of LS.buildings.list.filter(q => q.cars !== 'pass').map(q => LS.buildings.bounds(q)).sort((p, q) => p.l - q.l)) if (x + half > e.l && x - half < e.r) x = e.r + half;
@@ -47,6 +51,9 @@
       const m = LS.model.create(o.body, 'poly', opt.color || LS.shapes.palette[LS.objects.length % 8], { ex: { parts: opt.parts, dmg: 0, s: k, h: opt.h || 1, w: opt.w || 1, n: opt.n, d: opt.d, cap: opt.cap, fuel: opt.fuel || 'petrol', dir: 1, reach: 110 }, verts: o.verts, veh: type });
       Object.assign(m.props, { mass: T[type][5], hardness: 14 * T[type][5] }); LS.model.applyProps(m); LS.select(m);
     },
+    has(o, role) { return !!(o.ex.parts && o.ex.parts.some(p => p.role === role)); },
+    armed(o) { return o.veh === 'picker' || this.has(o, 'arm'); },
+    off(o) { const p = o.ex.parts && o.ex.parts.find(q => q.role === 'arm'); return p ? { x: p.x * (o.ex.dir || 1), y: p.y + 10 } : { x: 0, y: 0 }; },
     cap(o) { return o.veh === 'custom' ? Math.max(1, this.seats(o)) : this.seats(o); },
     seats(o) { return o.ex.cap === undefined ? T[o.veh][4] : o.ex.cap; },
     flip(o) {
@@ -86,7 +93,7 @@
       if (!r || r.body !== o.body) {
         this.drop(o, r); let [, , fr, rad] = T[o.veh]; if (o.ex.n) fr = Array.from({ length: o.ex.n }, (_, i) => .12 + .76 * i / (o.ex.n - 1)); const xs = o.verts.map(v => v.x), lo = Math.min(...xs), hi = Math.max(...xs), y = Math.max(...o.verts.map(v => v.y));
         r = { body: o.body, w: [], c: [], g: -(gid++) };
-        const spots = o.ex.parts && o.ex.parts.some(q => q.role === 'wheel') ? o.ex.parts.filter(q => q.role === 'wheel').map(q => [q.x * (o.ex.dir || 1), q.y, q.w / 2]) : fr.map(f => [lo + (o.ex.dir === -1 ? 1 - f : f) * (hi - lo), y, rad * (o.ex.s || 1) * (o.ex.w || 1)]);
+        const spots = o.ex.parts && o.ex.parts.some(q => q.role === 'wheel') ? o.ex.parts.filter(q => q.role === 'wheel').map(q => [q.x * (o.ex.dir || 1), q.y, q.w / 2]) : this.has(o, 'leg') ? o.ex.parts.filter(q => q.role === 'leg').map(q => [q.x * (o.ex.dir || 1), q.y + q.h / 2 - 8, 8]) : fr.map(f => [lo + (o.ex.dir === -1 ? 1 - f : f) * (hi - lo), y, rad * (o.ex.s || 1) * (o.ex.w || 1)]);
         for (const [x, wy, wr] of spots) { const p = at(o, x, wy), w = M.Bodies.circle(p.x, p.y, wr, { plugin: { wheel: true }, friction: 1, frictionStatic: 5 }); M.Body.setMass(w, 1.5); M.Body.setVelocity(w, o.body.velocity);
           const c = M.Constraint.create({ bodyA: o.body, pointA: rot(x, wy, o.body.angle), bodyB: w, length: 0, stiffness: 1 }); r.w.push(w); r.c.push(c); M.Composite.add(LS.world.engine.world, [w, c]); }
         rigs.set(o, r);
@@ -100,7 +107,7 @@
     exit(n) {
       const o = n.ride; if (!o) return; n.ride = null; o.riders = o.riders.filter(x => x !== n);
       const half = (n.body.bounds.max.y - n.body.bounds.min.y) / 2;
-      M.Body.setPosition(n.body, { x: o.body.bounds.min.x - 20, y: Math.min(o.body.position.y, -half - 2) }); M.Body.setVelocity(n.body, { x: 0, y: 0 }); M.Composite.add(LS.world.engine.world, n.body);
+      M.Body.setPosition(n.body, { x: o.body.bounds.min.x - 20, y: Math.min(o.body.position.y, LS.terrain.y(o.body.bounds.min.x - 20) - half - 2) }); M.Body.setVelocity(n.body, { x: 0, y: 0 }); M.Composite.add(LS.world.engine.world, n.body);
     },
     step() {
       for (const [o, r] of rigs) if (!LS.objects.includes(o)) { (o.riders || []).slice().forEach(n => this.exit(n)); this.drop(o, r); }
@@ -112,7 +119,7 @@
         
         const r = this.sync(o), b = o.body, fwd = o.ex.dir || 1;
         const sp2 = b.speed; o.jolt = (o.jolt || 0) * .9 + Math.abs(sp2 - (o.last || 0)) * 2 + sp2 * .02; o.last = sp2;
-        if (o.ex.fuel !== 'electric' && o.riders.length && o.veh !== 'bicycle' && o.veh !== 'rocket' && o.veh !== 'plane' && Math.random() < (dir ? .4 : .08)) {
+        if (o.ex.fuel !== 'electric' && o.riders.length && o.veh !== 'bicycle' && o.veh !== 'rocket' && o.veh !== 'plane' && o.veh !== 'boat' && !(o.ex.parts && o.ex.parts.some(q => q.role === 'leg')) && Math.random() < (dir ? .4 : .08)) {
           const xs = o.verts.map(v => v.x); fx.push({ x: at(o, fwd > 0 ? Math.min(...xs) : Math.max(...xs), 14).x, y: at(o, fwd > 0 ? Math.min(...xs) : Math.max(...xs), 14).y, vx: -fwd * 1.5, vy: -.3, a: .8 }); }
         o.riders.forEach(n => B.setPosition(n.body, b.position));
         if (!r) continue;
@@ -132,7 +139,7 @@
           if (on) B.setAngularVelocity(b, pad.u && sp > 3 ? -.022 * fwd : pad.d ? .022 * fwd : b.angularVelocity * .8);
           if (sp > 3) { const L = m * LS.world.engine.gravity.y * .001 * Math.min(1.1, (sp / 9) ** 2); push(nose.y * L * fwd, -Math.abs(nose.x) * L); }
         } else r.w.forEach(w => { if (dir) B.setAngularVelocity(w, w.angularVelocity + (dir * (o.veh === 'lorry' ? .3 : .45) - w.angularVelocity) * .1); else if (o.riders.length) B.setAngularVelocity(w, w.angularVelocity * .85); });
-        if (o.veh === 'picker') this.arm(o, o === this.picker());
+        if (this.armed(o)) this.arm(o, o === this.picker());
       }
       for (const o of LS.objects.slice()) { const d = o.veh && o.ex.dmg; if (!d || d < 40) continue;
         const p = at(o, 0, -20); if (Math.random() < .3) fx.push({ x: p.x, y: p.y, vx: Math.random() - .5, vy: -2, a: .8 });
@@ -157,20 +164,20 @@
       if (on) { a.x = LS.utils.clamp(a.x + ((k.r || 0) - (k.l || 0)) * 3, -220, 220); a.y = LS.utils.clamp(a.y + ((k.d || 0) - (k.u || 0)) * 3, -180, 90); }
       const L = o.ex.reach || 110, sy = -10, d = Math.hypot(a.x, a.y - sy) || 1, c = LS.utils.clamp(d, L * .25, L * 1.98);
       a.x *= c / d; a.y = sy + (a.y - sy) * c / d;
-      const q = o.held, p = at(o, a.x, a.y);
+      const q = o.held, f = this.off(o), p = at(o, f.x + a.x, f.y + a.y);
       if (q && LS.objects.includes(q)) { const v = d => LS.utils.clamp(d * .2, -8, 8); M.Body.setVelocity(q.body, { x: v(p.x - q.body.position.x), y: v(p.y - q.body.position.y) }); } else o.held = null;
     },
     grab(o) {
       if (o.held) return o.held = null;
-      const p = at(o, o.arm.x, o.arm.y), hit = LS.objects.find(q => q !== o && !q.hidden && !q.body.isStatic && q.body.mass <= 40 && M.Query.region([q.body], { min: { x: p.x - 18, y: p.y - 18 }, max: { x: p.x + 18, y: p.y + 18 } }).length);
+      const f = this.off(o), p = at(o, f.x + o.arm.x, f.y + o.arm.y), hit = LS.objects.find(q => q !== o && !q.hidden && !q.body.isStatic && q.body.mass <= 40 && M.Query.region([q.body], { min: { x: p.x - 18, y: p.y - 18 }, max: { x: p.x + 18, y: p.y + 18 } }).length);
       if (hit) o.held = hit; else alert('Move the claw onto a loose shape first.');
     },
-    picker() { const n = LS.npc.selected, o = n ? n.ride : LS.selected; return o && o.veh === 'picker' ? o : null; },
+    picker() { const n = LS.npc.selected, o = n ? n.ride : LS.selected; return o && o.veh && this.armed(o) ? o : null; },
     exhaust(p, d, power, count) {
       for (let i = 0; i < count && fx.length < 500; i++) { const v = 5 + Math.random() * 5 * power, j = (Math.random() - .5) * 1.6; fx.push({ x: p.x, y: p.y, vx: d.x * v + d.y * j, vy: d.y * v - d.x * j, a: 1 }); }
     },
     smoke() {
-      for (const p of fx) { p.x += p.vx; p.y += p.vy; p.vx *= .95; p.vy *= .95; p.a -= .018; if (p.y > -4 && p.vy > 0) { p.y = -4; p.vx += (Math.random() - .5) * p.vy * 2.5; p.vy *= -.1; } }
+      for (const p of fx) { p.x += p.vx; p.y += p.vy; p.vx *= .95; p.vy *= .95; p.a -= .018; const floor = LS.terrain.y(p.x) - 4; if (p.y > floor && p.vy > 0) { p.y = floor; p.vx += (Math.random() - .5) * p.vy * 2.5; p.vy *= -.1; } }
       fx = fx.filter(p => p.a > 0);
     },
     flames(ctx) {
@@ -187,19 +194,6 @@
       ctx.fillStyle = c.head; ctx.beginPath(); ctx.arc(x + 1 + Math.sin(t * .8) * a * .3, y, 6.5 * Math.min(1.3, k.head), 0, 7); ctx.fill();
       if (k.sex === 'female') line(c.head, [[-4, -4], [-8, 8]]);
     },
-    seated(ctx, o) {   // built vehicles: riders show through a window; only a vehicle without windows seats them in the open
-      const seats = o.ex.parts.filter(p => p.role === 'seat'), free = o.ex.parts.filter(p => p.role === 'window');
-      const closed = free.length > 0, far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-      (o.riders || []).forEach((n, i) => {
-        const seat = seats[i] || seats[0] || { x: 0, y: 0 };
-        if (!closed) { if (seats[i]) this.person(ctx, n, seat.x, seat.y - 4, undefined, o.jolt); return; }
-        if (!free.length) return;   // every window is taken, so this rider is out of sight inside
-        const w = free.splice(free.indexOf(free.reduce((a, b) => far(b, seat) < far(a, seat) ? b : a)), 1)[0];
-        ctx.save(); ctx.beginPath();
-        if (w.k === 'circle') ctx.ellipse(w.x, w.y, w.w / 2 - 1, w.h / 2 - 1, 0, 0, 7); else ctx.rect(w.x - w.w / 2 + 1, w.y - w.h / 2 + 1, w.w - 2, w.h - 2);
-        ctx.clip(); this.person(ctx, n, w.x - 3, w.y - w.h / 2 + 10, undefined, o.jolt); ctx.restore();
-      });
-    },
     body(ctx, o, r) {   // drawn in the vehicle's own frame, so it follows edits and tilting
       const D = P(o.ex.d || T[o.veh][1]), span = (a, k) => [Math.min(...a.map(v => v[k])), Math.max(...a.map(v => v[k]))];
       const [a, b] = [span(D, 'x'), span(D, 'y')], [c, d] = [span(o.verts, 'x'), span(o.verts, 'y')];
@@ -207,16 +201,17 @@
       const X = x => c[0] + (x - a[0]) / (a[1] - a[0]) * (c[1] - c[0]), Y = y => d[0] + (y - b[0]) / (b[1] - b[0]) * (d[1] - d[0]);
       const poly = s => { ctx.beginPath(); P(s).forEach((p, i) => i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))); ctx.closePath(); ctx.fillStyle = o.color; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#0a1b3d'; ctx.stroke(); };
       ctx.save(); ctx.translate(o.body.position.x, o.body.position.y); ctx.rotate(o.body.angle);
-      if (o.ex.parts) { if (o.ex.dir === -1) ctx.scale(-1, 1); let s = 0; o.ex.parts.filter(p => p.role !== 'wheel').forEach(p => { LS.parts.draw(ctx, p); if (p.role === 'window' && o.ex.broken) { ctx.beginPath(); ctx.moveTo(p.x - p.w / 2, p.y - p.h / 2); ctx.lineTo(p.x, p.y + p.h / 4); ctx.lineTo(p.x + p.w / 2, p.y - p.h / 4); ctx.stroke(); } }); this.seated(ctx, o); ctx.restore(); return; }
+      if (o.ex.parts) { if (o.ex.dir === -1) ctx.scale(-1, 1); const panes = o.ex.parts.filter(p => p.role === 'window').sort((a, b) => a.x - b.x), seats = o.ex.parts.filter(p => p.role === 'seat'); o.ex.parts.filter(p => p.role !== 'wheel').forEach((p, i) => { LS.parts.draw(ctx, p, p.role === 'leg' ? o.body.position.x / 14 + i * Math.PI : 0); if (p.role === 'window' && o.ex.broken) { ctx.beginPath(); ctx.moveTo(p.x - p.w / 2, p.y - p.h / 2); ctx.lineTo(p.x, p.y + p.h / 4); ctx.lineTo(p.x + p.w / 2, p.y - p.h / 4); ctx.stroke(); } }); (o.riders || []).slice(0, seats.length || 1).forEach((n, i) => { const g = panes[i] || seats[i] || panes[0]; if (!g) return; const k = Math.min(1, g.h / 26, g.w / 24); ctx.save(); ctx.beginPath(); LS.parts.path(ctx, g); ctx.clip(); ctx.translate(g.x - 2, g.y - g.h / 2 + 9 * k); ctx.scale(k, k); this.person(ctx, n, 0, 0, undefined, o.jolt); ctx.restore(); }); ctx.restore(); return; }
       const k = (c[1] - c[0]) / (a[1] - a[0]); if (o.ex.dir === -1) ctx.scale(-1, 1);   // mirrored outline has a mirrored range
       const riders = o.riders || [];
       if (o.veh === 'bicycle') { const x = X(0), y = Y(-6); ctx.strokeStyle = o.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(X(-40), Y(4)); ctx.lineTo(x - 8, y - 12); ctx.lineTo(x, Y(4)); ctx.lineTo(X(40), Y(4)); ctx.lineTo(x + 22, y - 22); ctx.lineTo(x + 30, y - 22); ctx.stroke();
         if (riders[0]) this.person(ctx, riders[0], x - 6, y - 36, r ? r.w[0].angle : 0, o.jolt); }
       if (o.veh === 'plane') { poly('-84,-6 -96,6 -62,6 -60,-4'); }
+      if (o.veh === 'boat') poly('-44,-6 -44,-42 40,-42 54,-6');
       const glass = { car: ['26,-29 31,-29 43,-4 33,-4', '-24,-28 -20,-28 -20,-4 -36,-4'], pickup: ['45,-36 57,-10 49,-10 45,-36', '7,-36 11,-36 11,-10 7,-10'], lorry: ['90,-55 95,-55 100,-16 92,-16', '46,-55 51,-55 51,-16 46,-16'] }[o.veh] || [];
       glass.forEach(g => { const q = P(g); ctx.beginPath(); q.forEach((p, i) => i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))); ctx.closePath(); ctx.fillStyle = '#bfe0ff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#0a1b3d'; ctx.stroke(); if (o.ex.broken) { ctx.beginPath(); ctx.moveTo(X(q[0].x), Y(q[0].y)); ctx.lineTo(X(q[2].x), Y(q[2].y)); ctx.stroke(); } });
       let W = win[o.veh] || (o.veh === 'custom' && /-3[48]|-36/.test(o.ex.d || T.custom[1]) ? [[28, -30, 24, 22]] : []);
-      riders.slice(W.length).forEach((n, i) => { if (o.veh !== 'bicycle' && !(W.length && ['car', 'plane', 'rocket'].includes(o.veh))) this.person(ctx, n, X(a[0] + 20 + i * 24), Y(0) - 22, undefined, o.jolt); });   // extra seats ride in the open
+      riders.slice(W.length).forEach((n, i) => { if (o.veh !== 'bicycle') this.person(ctx, n, X(a[0] + 20 + i * 24), Y(0) - 22, undefined, o.jolt); });   // extra seats ride in the open
       W.forEach(([wx, wy, w0, h0], i) => {
         const w = w0 * k, h = h0 * k;
         const x = X(wx), y = Y(wy);
@@ -226,10 +221,14 @@
         if (o.ex.broken) { ctx.strokeStyle = '#0a1b3d'; ctx.lineWidth = 1; ctx.beginPath(); [[0, 0], [1, .2], [.8, 1], [0, .8], [.5, 0]].forEach(([u, v]) => { ctx.moveTo(x + w * .5, y + h * .45); ctx.lineTo(x + w * u, y + h * v); }); ctx.stroke(); }
         ctx.restore();
         ctx.lineWidth = 2; ctx.strokeStyle = '#0a1b3d'; ctx.beginPath(); ctx.roundRect(x, y, w, h, o.veh === 'rocket' ? 13 : 5); ctx.stroke();
-        if (o.veh !== 'rocket' && o.veh !== 'plane') { ctx.lineWidth = 1; ctx.strokeRect(x - 2, y + h + 1, w + 4, Math.max(8, Y(16) - y - h)); ctx.fillStyle = '#0a1b3d'; ctx.fillRect(x + 1, y + h + 5, 7, 2); }
+        if (o.veh !== 'rocket' && o.veh !== 'plane' && o.veh !== 'boat') { ctx.lineWidth = 1; ctx.strokeRect(x - 2, y + h + 1, w + 4, Math.max(8, Y(16) - y - h)); ctx.fillStyle = '#0a1b3d'; ctx.fillRect(x + 1, y + h + 5, 7, 2); }
       });
+      const shape = (pts, col) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#0a1b3d'; ctx.stroke(); };
+      if (o.veh === 'drill') { shape([[52, 2], [70, -8], [92, 40]], '#8b93a3'); [.3, .55, .8].forEach(u => shape([[52 + 40 * u, 2 + 38 * u], [70 + 22 * u, -8 + 48 * u]], '#8b93a3')); }
+      if (o.veh === 'press') { shape([[-68, -46], [-22, -46], [-22, -38], [-68, -38]], '#8b93a3'); shape([[-49, -38], [-41, -38], [-41, -24], [-49, -24]], '#c9d1e0'); shape([[-64, -24], [-26, -24], [-26, -16], [-64, -16]], '#8b93a3'); }
+      if (o.veh === 'collector') shape([[66, 4], [92, 30], [66, 28]], '#f5b700');
       if (o.veh === 'plane') { poly('8,1 -34,36 -16,36 34,2'); ctx.fillStyle = '#0a1b3d'; ctx.beginPath(); ctx.ellipse(X(-6), Y(13) + 4, 14, 6, 0, 0, 7); ctx.fill(); }
-      if (o.veh !== 'bicycle' && o.veh !== 'rocket') [[c[1] - 5, '#ffe27a'], [c[0] + 1, '#e8453c']].forEach(([x, col]) => { ctx.fillStyle = col; ctx.fillRect(x, Y(8), 4, 7); });   // head and tail lights
+      if (o.veh !== 'bicycle' && o.veh !== 'rocket' && o.veh !== 'boat') [[c[1] - 5, '#ffe27a'], [c[0] + 1, '#e8453c']].forEach(([x, col]) => { ctx.fillStyle = col; ctx.fillRect(x, Y(8), 4, 7); });   // head and tail lights
       ctx.restore();
     },
     draw(ctx, inside, wanted) {
@@ -239,9 +238,9 @@
         const r = rigs.get(o);
         if (LS.editor.obj !== o) this.body(ctx, o, r);
         ctx.lineWidth = 4; ctx.strokeStyle = '#000';
-        for (const w of r && !o.gearUp ? r.w : []) { const { x, y } = w.position, R = w.circleRadius; ctx.fillStyle = '#c9d1e0'; ctx.beginPath(); ctx.arc(x, y, R - 2, 0, 7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(w.angle) * (R - 2), y + Math.sin(w.angle) * (R - 2)); ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 4; }
+        for (const w of r && !o.gearUp && !(this.has(o, 'leg') && !this.has(o, 'wheel')) ? r.w : []) { const { x, y } = w.position, R = w.circleRadius; ctx.fillStyle = '#c9d1e0'; ctx.beginPath(); ctx.arc(x, y, R - 2, 0, 7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(w.angle) * (R - 2), y + Math.sin(w.angle) * (R - 2)); ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 4; }
         if (o.arm) { const L = o.ex.reach || 110, x = o.arm.x, y = o.arm.y + 10, d = Math.hypot(x, y), q = Math.atan2(y, x) - (x < 0 ? -1 : 1) * Math.acos(Math.min(1, d / (2 * L)));
-          const J = [at(o, 0, -10), at(o, L * Math.cos(q), -10 + L * Math.sin(q)), at(o, o.arm.x, o.arm.y)];
+          const f = this.off(o), J = [at(o, f.x, f.y - 10), at(o, f.x + L * Math.cos(q), f.y - 10 + L * Math.sin(q)), at(o, f.x + o.arm.x, f.y + o.arm.y)];
           [[13, '#0a1b3d'], [9, '#f5b700']].forEach(([w, c]) => { ctx.lineWidth = w; ctx.strokeStyle = c; ctx.beginPath(); J.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); });
           J.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, 7); ctx.fillStyle = '#c9d1e0'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#0a1b3d'; ctx.stroke(); });
           ctx.beginPath(); ctx.arc(J[2].x, J[2].y + 9, 10, .2, 2.94, true); ctx.stroke(); ctx.lineWidth = 4; }

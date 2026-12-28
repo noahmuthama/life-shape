@@ -93,24 +93,23 @@
     back(c) {
       const day = this.time >= 6 && this.time < 18, u = ((this.time + (day ? 18 : 6)) % 24) / 12, lean = (.5 - u) * 2.4;
       c.fillStyle = `rgba(10,27,61,${day ? .2 : .1})`;
-      const shade = (x, w, h) => { c.beginPath(); c.ellipse(x + lean * h * .5, 4, w + Math.abs(lean) * h * .5, 4, 0, 0, 7); c.fill(); };
-      for (const n of LS.npc.list) if (!n.ride && !n.inside && n.body.bounds.max.y > -40) shade(n.body.position.x, 10, n.body.bounds.max.y - n.body.bounds.min.y);
-      for (const o of LS.objects) { const b = o.body.bounds; if (!o.hidden && b.max.y > -40) shade(o.body.position.x, (b.max.x - b.min.x) / 2, b.max.y - b.min.y); }
-      for (const p of this.plants) shade(p.x, 20 * p.g, p.h * p.g);
-      for (const p of this.plants) { c.save(); c.translate(p.x, 0); this.drawPlant(c, p); if (this.sel === p) { c.strokeStyle = '#f5b700'; c.lineWidth = 2; const h = p.h * p.g; c.strokeRect(-h * .5, -h * 1.3, h, h * 1.3); } c.restore(); }
+      const T = LS.terrain, shade = (x, w, bot) => { const g = T.floor(x, bot - 6), gap = Math.max(0, g - bot), k = 1 / (1 + gap / 250), r = w * (.6 + .4 * k); c.save(); c.globalAlpha = k; c.translate(x + lean * Math.min(gap, 200) * .3, g); c.rotate(Math.atan((T.floor(x + 12, bot - 6) - T.floor(x - 12, bot - 6)) / 24)); c.beginPath(); c.ellipse(0, 0, r, 5, 0, 0, 7); c.fill(); c.restore(); };
+      for (const n of LS.npc.list) if (!n.ride && !n.inside) shade(n.body.position.x, 14, n.body.bounds.max.y);
+      for (const o of LS.objects) { const b = o.body.bounds; if (!o.hidden) shade(o.body.position.x, (b.max.x - b.min.x) / 2, b.max.y); }
+      for (const p of this.plants) shade(p.x, 20 * p.g, T.y(p.x));
+      for (const p of this.plants) { c.save(); c.translate(p.x, LS.terrain.y(p.x)); this.drawPlant(c, p); if (this.sel === p) { c.strokeStyle = '#f5b700'; c.lineWidth = 2; const h = p.h * p.g; c.strokeRect(-h * .5, -h * 1.3, h, h * 1.3); } c.restore(); }
     },
     front(c) {
       for (const s of this.seeds) dot(c, s.x, s.y, 3, '#7a4a21');
       const t = performance.now();
       for (const q of this.clouds) {
         const col = { white: this.light() > .6 ? '#c9d8f2' : '#dfe6f3', rain: '#93a3bf', storm: '#4d5873' }[q.type];
-        if (q.type !== 'white') { c.strokeStyle = '#2f7bff'; c.lineWidth = q.type === 'storm' ? 2.5 : 1.5; c.beginPath(); for (let i = 0; i < 30; i++) { const x = q.x + (i * 37 % 140 - 70) * q.s, y = q.y + 20 + (t * .3 + i * 71) % Math.max(1, -q.y - 30); c.moveTo(x, y); c.lineTo(x - 2, y + 10); } c.stroke(); }
         c.save(); c.translate(q.x, q.y); c.scale(q.s, q.s); this.cloudShape(c, q, col); c.restore();
       }
       c.textAlign = 'center'; c.textBaseline = 'middle';
       for (const w of this.texts) { c.font = `bold ${28 * w.s}px sans-serif`; c.fillStyle = w.col; c.fillText(w.text, w.x, w.y); w.wide = c.measureText(w.text).width; }
     },
-    hit(p) { return this.texts.find(w => Math.abs(p.x - w.x) < (w.wide || 40) / 2 && Math.abs(p.y - w.y) < 18 * w.s) || this.clouds.find(q => Math.hypot(p.x - q.x, p.y - q.y) < 60 * q.s) || this.plants.find(q => Math.abs(p.x - q.x) < 30 && p.y < 0 && p.y > -q.h * q.g - 20); },
+    hit(p) { return this.texts.find(w => Math.abs(p.x - w.x) < (w.wide || 40) / 2 && Math.abs(p.y - w.y) < 18 * w.s) || this.clouds.find(q => Math.hypot(p.x - q.x, p.y - q.y) < 60 * q.s) || this.plants.find(q => Math.abs(p.x - q.x) < 30 && p.y < LS.terrain.y(q.x) && p.y > LS.terrain.y(q.x) - q.h * q.g - 20); },
     remove(o) { for (const a of [this.plants, this.clouds, this.texts]) { const i = a.indexOf(o); if (i >= 0) a.splice(i, 1); } this.sel = null; },
     ui() {
       const cv = document.getElementById('world'); let drag = null;

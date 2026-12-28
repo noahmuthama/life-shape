@@ -5,10 +5,8 @@
   const bar = mk('nav', 'rail', `position:fixed;top:${top});bottom:auto;left:64px;right:auto;transform:none;max-width:calc(100vw - 72px);width:max-content;flex-direction:row;overflow-x:auto;touch-action:pan-x;justify-content:flex-start;z-index:42`);
   const sheet = mk('div', 'fly', `position:fixed;top:${top} + 72px);left:auto;right:8px;bottom:auto;transform:none;width:min(320px,calc(100vw - 16px));max-height:55vh;flex-direction:column;flex-wrap:nowrap;justify-content:flex-start;align-items:stretch;overflow:auto;z-index:45;display:none`);
   const note = mk('div', 'fly', 'position:fixed;left:50%;right:auto;top:auto;bottom:100px;transform:translateX(-50%);width:max-content;max-width:90vw;z-index:46;display:none;align-items:center');
-  const climb = mk('button', 'btn', 'display:none;flex-shrink:0;min-width:110px;min-height:48px');
-  document.body.append(bar, sheet, note);
-  const dock = document.getElementById('dock'), dockBtn = document.getElementById('dockBtn');   // keep action buttons below the top toolbar
-  dock.appendChild(climb); dockBtn.style.top = `${top} + 72px)`; dock.style.top = `${top} + 122px)`; dock.style.maxHeight = 'calc(100dvh - 350px)';
+  const climb = mk('button', 'btn', 'position:fixed;left:12px;bottom:200px;z-index:30;display:none');
+  document.body.append(bar, sheet, note, climb);
   const icon = d => `<svg viewBox="0 0 24 24">${d}</svg>`;
   const tile = (to, label, pic, fn) => { const b = mk('button', 'cat', 'flex:0 0 auto', pic + label); if (!pic) b.style.cssText += ';width:auto;min-height:44px;padding:4px 12px;border-color:var(--line)'; b.onclick = () => fn(b); to.appendChild(b); return b; };
   const row = () => sheet.appendChild(mk('div', '', 'display:flex;flex-wrap:wrap;gap:6px;flex-shrink:0'));
@@ -65,7 +63,7 @@
     }],
     Text: ['<path d="M5 6V4h14v2M12 4v16M9 20h6"/>', () => {
       const t = input('Words, numbers, ?!', 'text', '', { maxLength: 80 }), col = input('Colour', 'color', '#1f5bff'), many = input('How many', 'number', 1, { min: 1, max: 50 });
-      tile(row(), 'Place it', '', () => { if (t.value.trim()) place('put the text', many.value, p => N.texts.push(N.sel = { x: p.x, y: Math.min(-20, p.y), s: 1, text: t.value, col: col.value })); });
+      tile(row(), 'Place it', '', () => { if (t.value.trim()) place('put the text', many.value, p => LS.shapes.text(t.value, 28, p.x, Math.min(p.y, LS.terrain.y(p.x) - 16), col.value)); });
     }],
     Poses: ['<circle cx="12" cy="5" r="3"/><path d="M12 8v7l-5 2M12 15l5 6M7 11h10"/>', () => {
       const n = LS.npc.selected; if (!n || n.look.kind === 'creature') return sheet.appendChild(mk('p', '', '', 'Tap a person first, then open Poses.'));
@@ -73,61 +71,12 @@
     }]
   };
   let open = null, hidden = false;
+  pages.Land = ['<path d="M3 8h5l4 9 4-9h5M3 21h18"/>', () => LS.landTools(sheet, tile, row, close)];
+  tile(bar, 'Undo', icon('<path d="M9 7l-5 5 5 5M4 12h11a5 5 0 010 10"/>'), () => LS.undo()).dataset.undo = '';
   const items = Object.entries(pages).map(([k, [d, fn]]) => tile(bar, k, icon(d), () => { const same = open === k && sheet.style.display !== 'none'; close(); if (same) return; open = k; sheet.innerHTML = ''; sheet.style.display = 'flex'; tile(row(), 'Close', '', close); fn(); }));
   const edit = [['Bigger', 1.25], ['Smaller', .8], ['Delete', 0]].map(([l, k]) => tile(bar, l, icon(k > 1 ? '<path d="M12 5v14M5 12h14"/>' : k ? '<path d="M5 12h14"/>' : '<path d="M6 6l12 12M18 6L6 18"/>'), () => { const o = N.sel; if (!o) return; if (!k) N.remove(o); else if (o.leaf) o.h = Math.max(10, o.h * k); else o.s = Math.max(.2, o.s * k); }));
   const toggle = tile(bar, 'Hide', icon('<path d="M15 5l-7 7 7 7"/>'), b => { hidden = !hidden; close(); items.forEach(i => i.style.display = hidden ? 'none' : ''); b.innerHTML = icon(hidden ? '<path d="M9 5l7 7-7 7"/>' : '<path d="M15 5l-7 7 7 7"/>') + (hidden ? 'Show' : 'Hide'); });
-  bar.prepend(toggle);
+  bar.prepend(bar.querySelector('[data-undo]'), toggle);
   climb.onclick = () => { const n = LS.npc.selected; if (!n) return; if (n.climb) n.climb = null; else { const p = N.tree(n); if (p) { n.pose = null; n.climb = { p, up: 0 }; } } };
   setInterval(() => { edit.forEach(b => b.style.display = N.sel && !hidden ? '' : 'none'); const n = LS.npc.selected, ok = n && n.look.kind !== 'creature' && !n.ride && (n.climb || N.tree(n)); climb.style.display = ok ? '' : 'none'; if (ok) climb.textContent = n.climb ? 'Get down' : 'Climb'; }, 200);
-
-  // Objects gallery: everything in the world, what is selected, and ways to change it.
-  let onScreen = true;
-  const kindName = o => o.veh ? LS.vehicles.types[o.veh][0] : 'Shape';
-  function everything() {
-    const list = [], add = (ref, type, name, x, y, draw, h, w) => list.push({ ref, type, name, x, y, draw, h, w });
-    LS.objects.forEach(o => { const b = o.body.bounds; add(o, 'object', kindName(o), o.body.position.x, o.body.position.y, c => {
-      c.translate(-o.body.position.x, -o.body.position.y);
-      if (o.ex && o.ex.parts) { c.translate(o.body.position.x, o.body.position.y); o.ex.parts.forEach(q => LS.parts.draw(c, q)); return; }
-      c.fillStyle = o.color || '#1f5bff'; c.beginPath(); (o.body.parts.length > 1 ? o.body.parts.slice(1) : [o.body]).forEach(q => { q.vertices.forEach((v, i) => c[i ? 'lineTo' : 'moveTo'](v.x, v.y)); c.closePath(); }); c.fill(); if (o.veh) { LS.vehicles.body(c, o); } }, b.max.y - b.min.y, b.max.x - b.min.x); });
-    LS.npc.list.forEach(n => { const b = n.body.bounds, h = b.max.y - b.min.y; add(n, 'npc', n.look.kind === 'creature' ? 'Creature' : 'Person', n.body.position.x, n.body.position.y, c => { c.translate(-n.body.position.x, -n.body.position.y); LS.npc.figure(c, n, 0); }, h, Math.max(40, b.max.x - b.min.x)); });
-    LS.buildings.list.forEach(b => { const w = b.width || 260, h = 90 * (b.floors || 1); add(b, 'building', LS.buildings.types[b.t] || 'Building', b.x, -h / 2, c => { c.fillStyle = b.color || '#5b8cff'; c.fillRect(-w / 2, -h / 2, w, h); c.beginPath(); c.moveTo(-w / 2, -h / 2); c.lineTo(0, -h / 2 - 50); c.lineTo(w / 2, -h / 2); c.fill(); }, h + 100, w); });
-    N.plants.forEach(q => { const h = q.h * Math.max(.2, q.g); add(q, 'plant', 'Plant', q.x, -h / 2, c => { c.translate(0, h / 2); N.drawPlant(c, q); }, h * 1.4, h); });
-    N.clouds.forEach(q => add(q, 'cloud', 'Cloud', q.x, q.y, c => { c.scale(q.s, q.s); N.cloudShape(c, q, '#5b8cff'); }, 100 * q.s, 170 * q.s));
-    N.texts.forEach(q => add(q, 'text', q.text.slice(0, 10), q.x, q.y, c => { c.font = 'bold 28px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = q.col; c.scale(q.s, q.s); c.fillText(q.text, 0, 0); }, 36 * q.s, (q.wide || 80)));
-    return list;
-  }
-  const isSel = it => it.type === 'object' ? LS.selected === it.ref : it.type === 'npc' ? LS.npc.selected === it.ref : it.type === 'building' ? LS.buildings.cur === it.ref : N.sel === it.ref;
-  function choose(it) {
-    N.sel = null; LS.buildings.cur = null;
-    if (it.type === 'npc') LS.selectPerson(it.ref); else { LS.select(it.type === 'object' ? it.ref : null); if (it.type === 'building') LS.buildings.cur = it.ref; else if (it.type !== 'object') N.sel = it.ref; }
-    LS.camera.x = it.x; LS.camera.y = it.y; gallery();
-  }
-  function details(it) {
-    const q = it.ref; sheet.appendChild(mk('b', '', 'flex-shrink:0')).textContent = 'Selected: ' + it.name;
-    const field = (label, type, key, obj = q, extra) => { const i = input(label, type, obj[key], extra); i.oninput = () => { if (type === 'number') { if (+i.value > 0) obj[key] = +i.value; } else obj[key] = i.value; }; };
-    if (it.type === 'plant') { field('Full height', 'number', 'h'); field('Leaf colour', 'color', 'leaf'); field('Flower colour', 'color', 'flower'); field('Fruit colour', 'color', 'fruit'); }
-    if (it.type === 'cloud') { const w = pick('Weather', ['white', 'rain', 'storm'], q.type); w.oninput = () => q.type = w.value; field('Size', 'number', 's', q, { step: .2 }); }
-    if (it.type === 'text') { field('Words', 'text', 'text'); field('Colour', 'color', 'col'); field('Size', 'number', 's', q, { step: .2 }); }
-    if (it.type === 'building') field('Colour', 'color', 'color');
-    const r = row(), act = (label, fn) => tile(r, label, '', fn);
-    if (it.type === 'object' || it.type === 'npc') act('Properties', () => { close(); LS.panel.toggle(true); });
-    if (it.type === 'object' && q.ex && q.ex.parts) act('Edit design', () => { close(); LS.builder('vehicle', q); });
-    else if (it.type === 'object') { act('Edit points', () => { close(); LS.editor.start(q); }); act('Duplicate', () => { LS.duplicate(); gallery(); }); }
-    if (it.type === 'npc' && q.look.kind === 'creature') act('Edit creature', () => { close(); LS.maker.open('creature', q); });
-    if (it.type === 'building' && q.parts && q.parts.length) act('Edit design', () => { close(); LS.builder('building', q); });
-    act('Delete', () => { if (it.type === 'object') LS.model.remove(q); else if (it.type === 'npc') { LS.select(null); LS.npc.remove(q); } else if (it.type === 'building') LS.buildings.remove(q); else N.remove(q); gallery(); });
-  }
-  function gallery() {
-    const keep = sheet.scrollTop; open = 'Objects'; sheet.innerHTML = ''; sheet.style.display = 'flex';
-    const head = row(); tile(head, 'Close', '', close); [['On screen', true], ['All', false]].forEach(([l, v]) => { const t = tile(head, l, '', () => { onScreen = v; gallery(); }); t.setAttribute('aria-pressed', onScreen === v); t.style.color = 'var(--text)'; });
-    const a = LS.camera.toWorld(0, 0), z = LS.camera.toWorld(LS.camera.W, LS.camera.H), all = everything();
-    const list = all.filter(i => !onScreen || (i.x + i.w / 2 > a.x && i.x - i.w / 2 < z.x && i.y + i.h / 2 > a.y && i.y - i.h / 2 < z.y));
-    const sel = all.find(isSel); if (sel) details(sel);
-    const grid = row(); if (!list.length) grid.textContent = 'Nothing here yet.';
-    list.forEach(it => { const b = pic(grid, '', c => { const k = Math.min(1.5, 56 / Math.max(it.w, it.h, 1)); c.translate(32, 32); c.scale(k, k); try { it.draw(c); } catch (e) { console.warn(e); } }, () => choose(it)); b.appendChild(document.createTextNode(it.name)); if (isSel(it)) { b.style.borderColor = '#f5b700'; b.style.borderWidth = '3px'; } });
-    sheet.scrollTop = keep;
-  }
-  const menuBtn = mk('button'); menuBtn.id = 'mObjects'; menuBtn.textContent = 'Objects';
-  document.getElementById('mHome').before(menuBtn);
-  menuBtn.onclick = () => { document.getElementById('menu').classList.add('hidden'); gallery(); };
 })();

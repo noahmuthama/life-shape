@@ -10,7 +10,8 @@ LS.particles = {
       if (e.kind === 'gas') { p.vy -= e.rise * s; p.vx += (Math.random() - .5) * .3 * s; p.vx *= .985; p.vy *= .985; }
       else { p.vx += g.x * .22 * s; p.vy += g.y * .22 * s; p.vx *= .997; p.vy *= .997; }
       p.x += p.vx * s; p.y += p.vy * s; p.T += (amb - p.T) * .003 * s;
-      if (p.y > -3) { p.y = -3; p.vy *= -.15; p.vx *= .85; }
+      const floor = (LS.terrain ? LS.terrain.floor(p.x, p.y - 8) : 0) - 3;
+      if (p.y > floor) { if (p.y - floor > 14) { p.x -= p.vx * s; p.vx *= -.3; } else { p.y = floor; p.vy *= -.15; p.vx *= .85; } }
       for (const b of Matter.Query.point(bodies, p)) {          // push out of solid shapes, trade heat with them
         const o = b.plugin.obj, c = Math.cos(b.angle), s = Math.sin(b.angle);
         const P = o.kind === 'circle' ? LS.shapes.regular(24, o.r).map(v => ({ x: v.x + b.position.x, y: v.y + b.position.y })) : o.verts.map(v => ({ x: b.position.x + v.x * c - v.y * s, y: b.position.y + v.x * s + v.y * c }));

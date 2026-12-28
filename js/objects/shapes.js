@@ -34,7 +34,7 @@ LS.shapes = {
     for (const k in d) { const v = (s.props || {})[k]; p[k] = typeof d[k] === 'boolean' ? (v === undefined ? d[k] : !!v) : (Number.isFinite(+v) && v !== undefined ? +v : d[k]); }
     const n = (v, lo, hi, def) => Number.isFinite(+v) && v !== undefined ? LS.utils.clamp(+v, lo, hi) : def;
     return Object.assign({}, s, { color: col, props: p, state: LS.states.table[s.state] ? s.state : 'solid', veh: LS.vehicles.types[s.veh] ? s.veh : undefined,
-      ex: { dir: e.dir === -1 ? -1 : 1, fuel: e.fuel === 'electric' ? 'electric' : 'petrol', s: n(e.s, .4, 3, 1), cap: n(e.cap, 0, 6, undefined), reach: n(e.reach, 60, 220, 110), h: n(e.h, .5, 2, 1), w: n(e.w, .5, 2, 1), n: n(e.n, 2, 6, undefined), d: /^[-\d., ]{10,3000}$/.test(e.d) ? e.d : undefined, broken: !!e.broken, dmg: n(e.dmg, 0, 100, 0), parts: Array.isArray(e.parts) && e.parts.length ? LS.parts.clean(e.parts) : undefined } });
+      ex: { text: typeof e.text === 'string' && e.text ? e.text.slice(0, 80) : undefined, stock: n(e.stock, 0, 5000, 0), dir: e.dir === -1 ? -1 : 1, fuel: e.fuel === 'electric' ? 'electric' : 'petrol', s: n(e.s, .4, 3, 1), cap: n(e.cap, 0, 6, undefined), reach: n(e.reach, 60, 220, 110), h: n(e.h, .5, 2, 1), w: n(e.w, .5, 2, 1), n: n(e.n, 2, 6, undefined), d: /^[-\d., ]{10,3000}$/.test(e.d) ? e.d : undefined, broken: !!e.broken, dmg: n(e.dmg, 0, 100, 0), parts: Array.isArray(e.parts) && e.parts.length ? LS.parts.clean(e.parts) : undefined } });
   },
   restore(s) {
     s = this.safe(s);
@@ -42,6 +42,11 @@ LS.shapes = {
     Matter.Composite.add(LS.world.engine.world, o.body);
     const m = LS.model.create(o.body, s.kind, s.color, { r: s.r, verts: o.verts, veh: s.veh, ex: s.ex, state: s.state, hidden: s.hidden, props: Object.assign(LS.model.defaults(), s.props) });
     m.alpha = LS.states.table[m.state].alpha; LS.model.applyProps(m); return m;
+  },
+  text(str, h, x, y, color) {   // words as a solid object: grab, lift, push, float, like any shape
+    const c = document.createElement('canvas').getContext('2d'); c.font = `bold ${h}px sans-serif`;
+    const w = c.measureText(str).width / 2 + 4, v = h / 2;
+    return this.restore({ kind: 'rect', r: 36, verts: [{ x: -w, y: -v }, { x: w, y: -v }, { x: w, y: v }, { x: -w, y: v }], x, y, a: 0, color, ex: { text: str }, props: { hardness: 1e9 } });
   },
   rebuild(o, keepStatic) {   // new body from edited points, same place, same properties
     const old = o.body, W = LS.world.engine.world, v = old.velocity, av = old.angularVelocity; Matter.Composite.remove(W, old);

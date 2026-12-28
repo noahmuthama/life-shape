@@ -60,7 +60,7 @@ LS.npc = {
       if (n.alive) { n.health -= Math.min(heat, 2) * dt / 16.7; if (n.health <= 0) { n.alive = false; if (this.selected === n) { this.selected = null; LS.panel.refresh(); } } }
       if (!n.alive) { n.dead += dt; n.alpha = Math.max(0, Math.min(1, 1 - (n.dead - 1500) / 1000)); if (n.dead > 2500) this.remove(n); continue; }
       const below = Matter.Query.region(solids, { min: { x: b.bounds.min.x + 2, y: b.bounds.max.y - 1 }, max: { x: b.bounds.max.x - 2, y: b.bounds.max.y + 4 } });
-      n.ground = b.bounds.max.y >= -2 || below.length > 0;
+      n.ground = b.bounds.max.y >= -2 || below.length > 0 || [b.bounds.min.x + 2, b.position.x, b.bounds.max.x - 2].some(x => LS.terrain.solid(x, b.bounds.max.y + 4));
       if (n.act) this.fight(n, dt);
       const ctl = n === this.selected ? LS.pad : { l: 0, r: 0, u: 0, d: 0 }, push = ctl.r - ctl.l, dir = Math.sign(push);
       if (ctl.u || (dir && n.pose !== 'crouch')) n.pose = null;
@@ -71,6 +71,8 @@ LS.npc = {
       const sp = still ? 0 : n.stance === 'crouch' ? 1.2 : Math.min(ctl.cap || 4.2, Math.abs(push) * 4.2), body = n.body, vx = body.velocity.x;
       if (dir) { n.facing = dir; M.setVelocity(body, { x: vx + (dir * sp - vx) * .3, y: body.velocity.y }); } else if (n.ground) M.setVelocity(body, { x: vx * .8, y: body.velocity.y });
       if (ctl.u && n.ground && n.stance === 'stand') M.setVelocity(n.body, { x: n.body.velocity.x, y: -11 });
+      if (dir && !still) { const T = LS.terrain, q = n.body, x = (dir > 0 ? q.bounds.max.x : q.bounds.min.x) + dir * 4, f = q.bounds.max.y;   // climb land in the way
+        if (T.solid(x, f - 2) && (!T.v[Math.round(x / 8)] || !T.solid(x, f - 24))) { M.translate(q, { x: 0, y: -4 }); M.setVelocity(q, { x: dir * sp, y: 0 }); } }
       this.water(n, ctl);
       n.phase += (n.ground ? Math.abs(n.body.velocity.x) : 1.2) * .09 * dt / 16.7;
     }
@@ -79,7 +81,9 @@ LS.npc = {
     const b = n.body, h = b.bounds.max.y - b.bounds.min.y, half = (b.bounds.max.x - b.bounds.min.x) / 2 + 24;
     let c = 0, top = Infinity;
     for (const p of LS.particles.list) if (LS.elements[p.k].kind === 'liquid' && Math.abs(p.x - b.position.x) < half && p.y > b.bounds.min.y - h) { c++; top = Math.min(top, p.y); if (p.y < b.bounds.max.y) p.vx += b.velocity.x * .03; }
-    const depth = c > 8 ? (b.bounds.max.y - top) / h : 0; n.swim = depth > .55;
+    if (c <= 8) top = Infinity;
+    const wt = LS.terrain.waterTop(b.position.x, b.bounds.min.y, b.bounds.max.y - 1); if (wt !== null) top = Math.min(top, wt);
+    const depth = top < Infinity ? (b.bounds.max.y - top) / h : 0; n.swim = depth > .55;
     if (depth <= 0) return;
     let { x, y } = b.velocity; x *= .93;
     if (n.swim) { const goal = ctl.u ? -3 : ctl.d ? 2.5 : LS.utils.clamp((top + h * .65 - b.position.y - h / 2) * .05, -2, 2); y += (goal - y) * .25 - LS.world.engine.gravity.y * .28; }
