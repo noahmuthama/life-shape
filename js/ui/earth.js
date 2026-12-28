@@ -38,6 +38,29 @@
     }
     T.bodies.push(M.Bodies.rectangle(lo * S - 5e5, 500, 1e6, 1000, opt), M.Bodies.rectangle(hi * S + 5e5, 500, 1e6, 1000, opt)); M.Composite.add(W, T.bodies);
   };
+  // ripples: each water column is a spring that passes its motion to its neighbours
+  const wave = new Map(), seen = new WeakMap(); let wetCols = new Set();
+  T.splash = (x, power) => { const i = Math.round(x / S), p = Math.max(-6, Math.min(6, power)); for (let d = -2; d <= 2; d++) if (wetCols.has(i + d)) { const w = wave.get(i + d) || { h: 0, v: 0 }; w.v += p * (1 - Math.abs(d) / 3); wave.set(i + d, w); } };
+  const spray = (x, y, power) => { for (let k = 0, n = Math.min(14, Math.round(power * 2)); k < n && T.drops.length < 200; k++) T.drops.push({ x: x + R() * 20 - 10, y: y - 2, vx: (R() - .5) * power * .8, vy: -R() * Math.min(7, power) }); };
+  const ripple = () => {
+    wetCols = new Set(); for (const k of T.wet) wetCols.add(cell(k)[0]);
+    for (const b of LS.objects.filter(o => !o.hidden).map(o => o.body).concat(LS.npc.bodies())) {
+      const x = b.position.x, top = T.waterTop(x, b.bounds.min.y, b.bounds.max.y), vx = b.velocity.x, vy = b.velocity.y;
+      if (top !== null) {
+        const l = b.bounds.min.x, r = b.bounds.max.x;
+        if (seen.get(b) === false && vy > 1.5) { T.splash(l, vy); T.splash(x, vy); T.splash(r, vy); spray(l, top, vy); spray(r, top, vy); }
+        else if (b.bounds.min.y < top + 12) {
+          if (Math.abs(vx) > .4) { T.splash(vx > 0 ? r : l, Math.abs(vx) * .22); T.splash(vx > 0 ? l : r, -Math.abs(vx) * .12); if (Math.abs(vx) > 3 && R() < .3) spray(vx > 0 ? r : l, top, 2); }
+          if (Math.abs(vy) > .25) { T.splash(l, vy * .12); T.splash(r, vy * .12); }
+        }
+      }
+      seen.set(b, top !== null);
+    }
+    for (const i of wetCols) if (!wave.has(i)) wave.set(i, { h: 0, v: 0 });
+    for (const [i, w] of wave) { if (!wetCols.has(i)) { wave.delete(i); continue; } const a = wave.get(i - 1), c = wave.get(i + 1); w.v = (w.v + ((a ? a.h : w.h) + (c ? c.h : w.h) - 2 * w.h) * .24 - w.h * .012) * .982; }
+    for (const w of wave.values()) w.h = Math.max(-14, Math.min(14, w.h + w.v));
+    T.drops = T.drops.filter(q => { if (q.vy > 0 && T.wet.has(key(Math.round(q.x / S), Math.floor(q.y / S)))) { T.splash(q.x, .25); return false; } return true; });
+  };
   // water: every cell falls, slides and levels, so it follows any new cut or tunnel
   T.waterTop = (x, from, to) => {   // surface of the flowing water around a body, or null when dry
     const i = Math.round(x / S), w = j => T.wet.has(key(i - 1, j)) || T.wet.has(key(i, j)) || T.wet.has(key(i + 1, j)), z = Math.floor(to / S);
@@ -63,18 +86,19 @@
   T.collect = p => T.tank += near(p.x, p.y, 70, k => T.wet.delete(k));
   T.pour = p => { let n = Math.min(150, T.tank); T.tank -= n; while (n--) T.add(Math.round(p.x / S + R() * 8 - 4), Math.floor(p.y / S)); };
   T.step = function () {
-    old.step.call(T); T.n++;
+    old.step.call(T); T.n++; ripple();
     const cam = LS.camera, w = cam.W / cam.zoom, drop = (x, y) => T.rain.length < 250 && T.rain.push({ x, y });
     if (T.raining && T.n % 2 === 0) drop(cam.x + (R() - .5) * w, cam.y - cam.H / cam.zoom / 2);
     for (const c of LS.nature.clouds) if (c.type !== 'white' && R() < (c.type === 'storm' ? .7 : .35)) drop(c.x + (R() - .5) * 140 * c.s, c.y + 20);
-    T.rain = T.rain.filter(q => { q.y += 7; if (!T.solid(q.x, q.y) && !T.wet.has(key(Math.round(q.x / S), Math.floor(q.y / S)))) return q.y < 3000; T.add(Math.round(q.x / S), Math.floor((q.y - 7) / S)); return false; });
+    T.rain = T.rain.filter(q => { q.y += 7; if (!T.solid(q.x, q.y) && !T.wet.has(key(Math.round(q.x / S), Math.floor(q.y / S)))) return q.y < 3000; T.splash(q.x, .7); T.add(Math.round(q.x / S), Math.floor((q.y - 7) / S)); return false; });
     if (T.n % 2 === 0) T.flow();
     const g = LS.world.engine.gravity;
     for (const o of LS.objects.map(o => [o.body, o.veh]).concat(LS.npc.bodies().map(b => [b]))) {   // floating
       const [b, veh] = o; if (b.isStatic || (b.plugin.npc && b.plugin.npc.swim)) continue; const i = Math.round(b.position.x / S), a = Math.floor(b.bounds.min.y / S), z = Math.floor(b.bounds.max.y / S); let n = 0;
       for (let j = a; j <= z; j++) if (T.wet.has(key(i - 1, j)) || T.wet.has(key(i, j)) || T.wet.has(key(i + 1, j))) n++;
-      if (!n) continue; if (b.velocity.y > 2 && T.drops.length < 120) T.drops.push({ x: b.position.x + R() * 30 - 15, y: b.bounds.max.y - n * S, vx: R() * 3 - 1.5, vy: -R() * b.velocity.y }); const f = n / (z - a + 1), lift = veh === 'boat' ? 2.6 : veh ? 0 : 1.5;
+      if (!n) continue; const f = n / (z - a + 1), lift = veh === 'boat' ? 2.6 : veh ? 0 : 1.5;
       M.Body.applyForce(b, b.position, { x: 0, y: -b.mass * g.y * g.scale * f * lift }); M.Body.setVelocity(b, { x: b.velocity.x * .97, y: b.velocity.y * .92 });
+      if (lift) { const w = wave.get(i); M.Body.setVelocity(b, { x: b.velocity.x, y: b.velocity.y + (w ? w.v * .12 : 0) }); M.Body.setAngularVelocity(b, b.angularVelocity * .95); }
     }
   };
   const float = T.step;
@@ -139,7 +163,7 @@
       prev = runs;
     }
     for (const c of chains) {
-      const top = c.map((r, n) => { const w = c.slice(Math.max(0, n - 6), n + 7), x = r.i * S; return [x, w.reduce((v, q) => v + q.a, 0) / w.length * S + Math.sin(x / 23 + t * 2) * 1.6]; });
+      const top = c.map((r, n) => { const w = c.slice(Math.max(0, n - 6), n + 7), x = r.i * S; return [x, w.reduce((v, q) => v + q.a, 0) / w.length * S + (wave.get(r.i)?.h || 0) + Math.sin(x / 23 + t * 2) * .9 + Math.sin(x / 61 - t * 1.3) * .9]; });
       const bot = c.map(r => { const x = r.i * S, y = r.b * S; return [x, T.solid(x, y + 4) ? T.floor(x, y - 4) : y]; });
       for (const l of [top, bot]) { l.unshift([l[0][0] - 4, l[0][1]]); l.push([l[l.length - 1][0] + 4, l[l.length - 1][1]]); }
       const path = l => l.forEach(([x, y], n) => n ? ctx.lineTo(x, y) : ctx.moveTo(x, y)), y0 = Math.min(...top.map(q => q[1]));
