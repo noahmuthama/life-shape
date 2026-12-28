@@ -24,6 +24,9 @@ LS.rig = {
     return { head, R, L, neck, hip, chest, limbs: [arm(p.hands[0]), legs[0], legs[1], arm(p.hands[1])] };
   },
   pose(n, b, t) {
+    if (n.climb) { const { L, T, A, R, H } = this.dims(n.look), f = n.facing, k = Math.sin(n.phase || 0) * 5, hip = { x: -7 * f, y: H / 2 - 2 * L + 6 }, neck = { x: -5 * f, y: hip.y - T }, sh = { x: neck.x, y: neck.y + 2 };
+      const arm = s => [sh, { x: sh.x + 7 * f, y: sh.y + 2 + s * k }, { x: 4 * f, y: sh.y - A + 2 + s * k }], leg = s => [hip, { x: hip.x + 12 * f, y: hip.y + 4 - s * k }, { x: 2 * f, y: hip.y + L + 2 - s * k }];
+      return { head: { x: neck.x, y: neck.y - R }, R, L, neck, hip, limbs: [arm(1), leg(-1), leg(1), arm(-1)] }; }
     if (n.stance && n.stance !== 'stand') return this.still(n);
     const f = n.facing, air = !n.ground, sp = Math.min(1, Math.abs(b.velocity.x) / 2.8), ph = n.phase, c = 0, D = this.dir, { L, T, A, R, H } = this.dims(n.look);
     const hy = H / 2 - 2 * L, lean = f * sp * 4 + (air ? f * 2 : 0), hip = { x: 0, y: hy + c }, neck = { x: lean, y: hy - T + c * .9 }, head = { x: lean + f * 2, y: neck.y - R }, sh = { x: neck.x, y: neck.y + 3 };

@@ -47,7 +47,8 @@
       const m = LS.model.create(o.body, 'poly', opt.color || LS.shapes.palette[LS.objects.length % 8], { ex: { parts: opt.parts, dmg: 0, s: k, h: opt.h || 1, w: opt.w || 1, n: opt.n, d: opt.d, cap: opt.cap, fuel: opt.fuel || 'petrol', dir: 1, reach: 110 }, verts: o.verts, veh: type });
       Object.assign(m.props, { mass: T[type][5], hardness: 14 * T[type][5] }); LS.model.applyProps(m); LS.select(m);
     },
-    cap(o) { return o.ex.cap === undefined ? T[o.veh][4] : o.ex.cap; },
+    cap(o) { return o.veh === 'custom' ? Math.max(1, this.seats(o)) : this.seats(o); },
+    seats(o) { return o.ex.cap === undefined ? T[o.veh][4] : o.ex.cap; },
     flip(o) {
       o.verts = o.verts.map(v => ({ x: -v.x, y: v.y })).reverse(); o.ex.dir = -(o.ex.dir || 1); if (o.arm) o.arm.x *= -1;
       LS.shapes.rebuild(o, false);
@@ -85,7 +86,7 @@
       if (!r || r.body !== o.body) {
         this.drop(o, r); let [, , fr, rad] = T[o.veh]; if (o.ex.n) fr = Array.from({ length: o.ex.n }, (_, i) => .12 + .76 * i / (o.ex.n - 1)); const xs = o.verts.map(v => v.x), lo = Math.min(...xs), hi = Math.max(...xs), y = Math.max(...o.verts.map(v => v.y));
         r = { body: o.body, w: [], c: [], g: -(gid++) };
-        const spots = o.ex.parts ? o.ex.parts.filter(q => q.role === 'wheel').map(q => [q.x * (o.ex.dir || 1), q.y, q.w / 2]) : fr.map(f => [lo + (o.ex.dir === -1 ? 1 - f : f) * (hi - lo), y, rad * (o.ex.s || 1) * (o.ex.w || 1)]);
+        const spots = o.ex.parts && o.ex.parts.some(q => q.role === 'wheel') ? o.ex.parts.filter(q => q.role === 'wheel').map(q => [q.x * (o.ex.dir || 1), q.y, q.w / 2]) : fr.map(f => [lo + (o.ex.dir === -1 ? 1 - f : f) * (hi - lo), y, rad * (o.ex.s || 1) * (o.ex.w || 1)]);
         for (const [x, wy, wr] of spots) { const p = at(o, x, wy), w = M.Bodies.circle(p.x, p.y, wr, { plugin: { wheel: true }, friction: 1, frictionStatic: 5 }); M.Body.setMass(w, 1.5); M.Body.setVelocity(w, o.body.velocity);
           const c = M.Constraint.create({ bodyA: o.body, pointA: rot(x, wy, o.body.angle), bodyB: w, length: 0, stiffness: 1 }); r.w.push(w); r.c.push(c); M.Composite.add(LS.world.engine.world, [w, c]); }
         rigs.set(o, r);
@@ -186,6 +187,19 @@
       ctx.fillStyle = c.head; ctx.beginPath(); ctx.arc(x + 1 + Math.sin(t * .8) * a * .3, y, 6.5 * Math.min(1.3, k.head), 0, 7); ctx.fill();
       if (k.sex === 'female') line(c.head, [[-4, -4], [-8, 8]]);
     },
+    seated(ctx, o) {   // built vehicles: riders show through a window; only a vehicle without windows seats them in the open
+      const seats = o.ex.parts.filter(p => p.role === 'seat'), free = o.ex.parts.filter(p => p.role === 'window');
+      const closed = free.length > 0, far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      (o.riders || []).forEach((n, i) => {
+        const seat = seats[i] || seats[0] || { x: 0, y: 0 };
+        if (!closed) { if (seats[i]) this.person(ctx, n, seat.x, seat.y - 4, undefined, o.jolt); return; }
+        if (!free.length) return;   // every window is taken, so this rider is out of sight inside
+        const w = free.splice(free.indexOf(free.reduce((a, b) => far(b, seat) < far(a, seat) ? b : a)), 1)[0];
+        ctx.save(); ctx.beginPath();
+        if (w.k === 'circle') ctx.ellipse(w.x, w.y, w.w / 2 - 1, w.h / 2 - 1, 0, 0, 7); else ctx.rect(w.x - w.w / 2 + 1, w.y - w.h / 2 + 1, w.w - 2, w.h - 2);
+        ctx.clip(); this.person(ctx, n, w.x - 3, w.y - w.h / 2 + 10, undefined, o.jolt); ctx.restore();
+      });
+    },
     body(ctx, o, r) {   // drawn in the vehicle's own frame, so it follows edits and tilting
       const D = P(o.ex.d || T[o.veh][1]), span = (a, k) => [Math.min(...a.map(v => v[k])), Math.max(...a.map(v => v[k]))];
       const [a, b] = [span(D, 'x'), span(D, 'y')], [c, d] = [span(o.verts, 'x'), span(o.verts, 'y')];
@@ -193,7 +207,7 @@
       const X = x => c[0] + (x - a[0]) / (a[1] - a[0]) * (c[1] - c[0]), Y = y => d[0] + (y - b[0]) / (b[1] - b[0]) * (d[1] - d[0]);
       const poly = s => { ctx.beginPath(); P(s).forEach((p, i) => i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))); ctx.closePath(); ctx.fillStyle = o.color; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#0a1b3d'; ctx.stroke(); };
       ctx.save(); ctx.translate(o.body.position.x, o.body.position.y); ctx.rotate(o.body.angle);
-      if (o.ex.parts) { if (o.ex.dir === -1) ctx.scale(-1, 1); let s = 0; o.ex.parts.filter(p => p.role !== 'wheel').forEach(p => { LS.parts.draw(ctx, p); if (p.role === 'window' && o.ex.broken) { ctx.beginPath(); ctx.moveTo(p.x - p.w / 2, p.y - p.h / 2); ctx.lineTo(p.x, p.y + p.h / 4); ctx.lineTo(p.x + p.w / 2, p.y - p.h / 4); ctx.stroke(); } const n = p.role === 'seat' && (o.riders || [])[s++]; if (n) this.person(ctx, n, p.x, p.y - 4, undefined, o.jolt); }); ctx.restore(); return; }
+      if (o.ex.parts) { if (o.ex.dir === -1) ctx.scale(-1, 1); let s = 0; o.ex.parts.filter(p => p.role !== 'wheel').forEach(p => { LS.parts.draw(ctx, p); if (p.role === 'window' && o.ex.broken) { ctx.beginPath(); ctx.moveTo(p.x - p.w / 2, p.y - p.h / 2); ctx.lineTo(p.x, p.y + p.h / 4); ctx.lineTo(p.x + p.w / 2, p.y - p.h / 4); ctx.stroke(); } }); this.seated(ctx, o); ctx.restore(); return; }
       const k = (c[1] - c[0]) / (a[1] - a[0]); if (o.ex.dir === -1) ctx.scale(-1, 1);   // mirrored outline has a mirrored range
       const riders = o.riders || [];
       if (o.veh === 'bicycle') { const x = X(0), y = Y(-6); ctx.strokeStyle = o.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(X(-40), Y(4)); ctx.lineTo(x - 8, y - 12); ctx.lineTo(x, Y(4)); ctx.lineTo(X(40), Y(4)); ctx.lineTo(x + 22, y - 22); ctx.lineTo(x + 30, y - 22); ctx.stroke();
@@ -202,7 +216,7 @@
       const glass = { car: ['26,-29 31,-29 43,-4 33,-4', '-24,-28 -20,-28 -20,-4 -36,-4'], pickup: ['45,-36 57,-10 49,-10 45,-36', '7,-36 11,-36 11,-10 7,-10'], lorry: ['90,-55 95,-55 100,-16 92,-16', '46,-55 51,-55 51,-16 46,-16'] }[o.veh] || [];
       glass.forEach(g => { const q = P(g); ctx.beginPath(); q.forEach((p, i) => i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))); ctx.closePath(); ctx.fillStyle = '#bfe0ff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#0a1b3d'; ctx.stroke(); if (o.ex.broken) { ctx.beginPath(); ctx.moveTo(X(q[0].x), Y(q[0].y)); ctx.lineTo(X(q[2].x), Y(q[2].y)); ctx.stroke(); } });
       let W = win[o.veh] || (o.veh === 'custom' && /-3[48]|-36/.test(o.ex.d || T.custom[1]) ? [[28, -30, 24, 22]] : []);
-      riders.slice(W.length).forEach((n, i) => { if (o.veh !== 'bicycle') this.person(ctx, n, X(a[0] + 20 + i * 24), Y(0) - 22, undefined, o.jolt); });   // extra seats ride in the open
+      riders.slice(W.length).forEach((n, i) => { if (o.veh !== 'bicycle' && !(W.length && ['car', 'plane', 'rocket'].includes(o.veh))) this.person(ctx, n, X(a[0] + 20 + i * 24), Y(0) - 22, undefined, o.jolt); });   // extra seats ride in the open
       W.forEach(([wx, wy, w0, h0], i) => {
         const w = w0 * k, h = h0 * k;
         const x = X(wx), y = Y(wy);
