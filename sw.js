@@ -1,4 +1,4 @@
-const CACHE = 'life-shape-v39';
+const CACHE = 'life-shape-v40';
 const CORE = ['./','index.html','auth.html','studio.html','manifest.webmanifest',
 'css/base.css','css/theme.css','css/landing.css','css/auth.css','css/navbar.css','css/studio.css',
 'js/ui/earth.js','js/ui/industry.js','js/core/config.js','js/core/theme.js','js/core/router.js','js/core/utils.js','js/core/pwa.js','js/core/storage.js','js/core/project.js',

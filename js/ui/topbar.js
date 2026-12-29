@@ -62,8 +62,8 @@
       tabs(['Templates', 'Draw my own'], [() => { const r = row(); ['puffy', 'flat', 'wispy', 'tower'].forEach(s => pic(r, s, c => { c.fillStyle = '#5b8cff'; c.translate(32, 36); c.scale(.36, .36); N.cloudShape(c, { shape: s }, '#5b8cff'); }, () => add(s, null))); }, () => pad(p => add('drawn', p))]);
     }],
     Text: ['<path d="M5 6V4h14v2M12 4v16M9 20h6"/>', () => {
-      const t = input('Words, numbers, ?!', 'text', '', { maxLength: 80 }), col = input('Colour', 'color', '#1f5bff'), many = input('How many', 'number', 1, { min: 1, max: 50 });
-      tile(row(), 'Place it', '', () => { if (t.value.trim()) place('put the text', many.value, p => LS.shapes.text(t.value, 28, p.x, Math.min(p.y, LS.terrain.y(p.x) - 16), col.value)); });
+      const t = input('Words, numbers, ?!', 'text', '', { maxLength: 80 }), col = input('Colour', 'color', '#1f5bff'), many = input('How many', 'number', 1, { min: 1, max: 50 }), size = input('Text size', 'number', 28, { min: 4 });
+      tile(row(), 'Place it', '', () => { if (t.value.trim()) place('put the text', many.value, p => { const h = Math.max(4, +size.value || 28); LS.shapes.text(t.value, h, p.x, Math.min(p.y, LS.terrain.y(p.x) - h / 2 - 2), col.value); }); });
     }],
     Poses: ['<circle cx="12" cy="5" r="3"/><path d="M12 8v7l-5 2M12 15l5 6M7 11h10"/>', () => {
       const n = LS.npc.selected; if (!n || n.look.kind === 'creature') return sheet.appendChild(mk('p', '', '', 'Tap a person first, then open Poses.'));
