@@ -8,7 +8,10 @@
   const list = o => K.filter(k => o[k]).map(k => o[k] + ' ' + k).join(', ') || 'nothing';
   const move = (from, to) => K.forEach(k => { to[k] = (to[k] || 0) + (from[k] || 0); from[k] = 0; });
   const ripeNear = n => LS.nature.plants.find(p => LS.nature.ripe(p) && Math.abs(p.x - px(n)) < 50);
-  const deposit = (i, j) => { const h = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1; return h < .3 && !mined.has(i + ',' + j) ? { k: K[Math.floor(h * 10) % 3], x: i * 120 + 60, y: j * 100 + 50, id: i + ',' + j } : null; };
+  // mineral seams: wavy layers at set depths, in patches with plain soil between them
+  const DEPTH = [190, 340, 500], CW = 30;
+  const seam = (i, n) => { const v = Math.sin(i * .17 + n * 2.1) + Math.sin(i * .071 + n * 5.3); if (v < .5) return null; const x = i * CW;
+    return { x, y: DEPTH[n] + 34 * Math.sin(x / 260 + n * 2) + 12 * Math.sin(x / 83 + n), h: 4 + Math.min(1, v - .5) * 11, id: 's' + n + ',' + i }; };
 
   const tools = {
     shovel(n) { T.drill(px(n) + n.facing * 24, 18); T.dirty = true; },
@@ -201,9 +204,21 @@
     const cam = LS.camera, l = cam.x - cam.W / cam.zoom, r = cam.x + cam.W / cam.zoom, deep = cam.y + cam.H / cam.zoom;
     const dot = (x, y, s, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, s, 0, 7); ctx.fill(); ctx.stroke(); };
     ctx.save(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#000';
-    if (r - l < 12000) for (let i = Math.floor(l / 120); i * 120 < r; i++) for (let j = 1; j * 100 < deep && j < 40; j++) { const d = deposit(i, j); if (!d) continue;
-      if (T.solid(d.x, d.y)) [[-9, 2], [3, -6], [7, 6]].forEach(([a, b]) => dot(d.x + a, d.y + b, 6, COL[d.k]));
-      else if (d.y > T.y(d.x) - 100) { mined.add(d.id); W.mined.push(d.id); for (let n = -1; n < 2; n++) W.ore.push({ k: d.k, x: d.x + n * 10, y: d.y }); } }
+    if (r - l < 12000) K.forEach((k, n) => {
+      let run = [];
+      const paint = () => { if (run.length > 1) {
+          const p = new Path2D(), first = run[0], last = run[run.length - 1]; p.moveTo(first.x - 18, first.y);
+          run.forEach(c => p.lineTo(c.x, c.y - c.h)); p.lineTo(last.x + 18, last.y); [...run].reverse().forEach(c => p.lineTo(c.x, c.y + c.h)); p.closePath();
+          ctx.fillStyle = ['#6f6a70', '#9a5530', '#4f8f9c'][n]; ctx.fill(p);
+          run.forEach((c, m) => { ctx.fillStyle = COL[k]; ctx.beginPath(); ctx.ellipse(c.x + (m * 7 % 13) - 6, c.y + (m * 5 % 9) - 4, 4, 2.5, m, 0, 7); ctx.fill(); }); }
+        run = []; };
+      for (let i = Math.floor(l / CW) - 2; i * CW < r + 60; i++) {
+        const c = seam(i, n); if (!c || mined.has(c.id)) { paint(); continue; }
+        if (T.solid(c.x, c.y)) { run.push(c); continue; }
+        paint(); if (c.y > T.y(c.x) - 100) { mined.add(c.id); W.mined.push(c.id); if (i % 2 === 0) W.ore.push({ k, x: c.x, y: c.y }); }
+      }
+      paint();
+    });
     W.ore.forEach(o => dot(o.x, o.y, 5, COL[o.k]));
     for (const [k, [list]] of Object.entries(KINDS)) for (const q of W[list]) art(ctx, k, q);
     const F = W.factories[0]; if (F && making) { ctx.fillStyle = '#1fa971'; ctx.fillRect(F.x - 60, F.y - 165, 120 * Math.min(1, making.t / 4000), 8); }
