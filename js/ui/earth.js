@@ -14,7 +14,7 @@
     T.set(i, s); T.dirty = true; if (out.length) T.v[i] = out; else delete T.v[i];
   };
   T.hole = (x, y, r) => { for (let i = Math.ceil((x - r) / S); i * S <= x + r; i++) { const h = Math.sqrt(r * r - (i * S - x) ** 2); if (h > 3) T.carve(i, y - h, y + h); } };
-  T.tunnel = pts => { pts.forEach((p, k) => { const q = pts[k - 1] || p, n = Math.ceil(Math.hypot(p.x - q.x, p.y - q.y) / 10) || 1; for (let j = 1; j <= n; j++) T.hole(q.x + (p.x - q.x) * j / n, q.y + (p.y - q.y) * j / n, 34); }); T.build(); };
+  T.tunnel = pts => { const was = T.vol(); pts.forEach((p, k) => { const q = pts[k - 1] || p, n = Math.ceil(Math.hypot(p.x - q.x, p.y - q.y) / 10) || 1; for (let j = 1; j <= n; j++) T.hole(q.x + (p.x - q.x) * j / n, q.y + (p.y - q.y) * j / n, 34); }); T.build(); if (pts.length) T.soil(pts[0].x, T.vol() - was); };
   T.cut = function (pts, raise) {
     const was = Object.assign({}, T.d), oy = x => was[Math.round(x / S)] || 0;
     old.cut.call(T, pts, raise);
@@ -38,29 +38,6 @@
     }
     T.bodies.push(M.Bodies.rectangle(lo * S - 5e5, 500, 1e6, 1000, opt), M.Bodies.rectangle(hi * S + 5e5, 500, 1e6, 1000, opt)); M.Composite.add(W, T.bodies);
   };
-  // ripples: each water column is a spring that passes its motion to its neighbours
-  const wave = new Map(), seen = new WeakMap(); let wetCols = new Set();
-  T.splash = (x, power) => { const i = Math.round(x / S), p = Math.max(-6, Math.min(6, power)); for (let d = -2; d <= 2; d++) if (wetCols.has(i + d)) { const w = wave.get(i + d) || { h: 0, v: 0 }; w.v += p * (1 - Math.abs(d) / 3); wave.set(i + d, w); } };
-  const spray = (x, y, power) => { for (let k = 0, n = Math.min(14, Math.round(power * 2)); k < n && T.drops.length < 200; k++) T.drops.push({ x: x + R() * 20 - 10, y: y - 2, vx: (R() - .5) * power * .8, vy: -R() * Math.min(7, power) }); };
-  const ripple = () => {
-    wetCols = new Set(); for (const k of T.wet) wetCols.add(cell(k)[0]);
-    for (const b of LS.objects.filter(o => !o.hidden).map(o => o.body).concat(LS.npc.bodies())) {
-      const x = b.position.x, top = T.waterTop(x, b.bounds.min.y, b.bounds.max.y), vx = b.velocity.x, vy = b.velocity.y;
-      if (top !== null) {
-        const l = b.bounds.min.x, r = b.bounds.max.x;
-        if (seen.get(b) === false && vy > 1.5) { T.splash(l, vy); T.splash(x, vy); T.splash(r, vy); spray(l, top, vy); spray(r, top, vy); }
-        else if (b.bounds.min.y < top + 12) {
-          if (Math.abs(vx) > .4) { T.splash(vx > 0 ? r : l, Math.abs(vx) * .22); T.splash(vx > 0 ? l : r, -Math.abs(vx) * .12); if (Math.abs(vx) > 3 && R() < .3) spray(vx > 0 ? r : l, top, 2); }
-          if (Math.abs(vy) > .25) { T.splash(l, vy * .12); T.splash(r, vy * .12); }
-        }
-      }
-      seen.set(b, top !== null);
-    }
-    for (const i of wetCols) if (!wave.has(i)) wave.set(i, { h: 0, v: 0 });
-    for (const [i, w] of wave) { if (!wetCols.has(i)) { wave.delete(i); continue; } const a = wave.get(i - 1), c = wave.get(i + 1); w.v = (w.v + ((a ? a.h : w.h) + (c ? c.h : w.h) - 2 * w.h) * .24 - w.h * .012) * .982; }
-    for (const w of wave.values()) w.h = Math.max(-14, Math.min(14, w.h + w.v));
-    T.drops = T.drops.filter(q => { if (q.vy > 0 && T.wet.has(key(Math.round(q.x / S), Math.floor(q.y / S)))) { T.splash(q.x, .25); return false; } return true; });
-  };
   // water: every cell falls, slides and levels, so it follows any new cut or tunnel
   T.waterTop = (x, from, to) => {   // surface of the flowing water around a body, or null when dry
     const i = Math.round(x / S), w = j => T.wet.has(key(i - 1, j)) || T.wet.has(key(i, j)) || T.wet.has(key(i + 1, j)), z = Math.floor(to / S);
@@ -74,31 +51,30 @@
       let [i, j] = cell(k); const d = R() < .5 ? -1 : 1;
       if (T.solid(i * S, j * S + 4)) { T.wet.delete(k); T.add(i, j); continue; }
       if (free(i, j + 1)) { move(k, i, free(i, j + 2) ? j + 2 : j + 1); continue; }
-      if (T.solid(i * S, j * S + 12) && R() < .0007) { T.wet.delete(k); continue; }   // soaks into the land
+      if (T.solid(i * S, j * S + 12) && R() < .00005) { T.wet.delete(k); continue; }   // soaks into the land
       let done = false;
       for (const s of [d, -d]) { for (let n = 1; n <= 24 && !done && free(i + s * n, j); n++) if (free(i + s * n, j + 1)) { move(k, i + s * Math.min(n, 3), j); done = true; } if (done) break; }
       if (!done && T.wet.has(key(i, j - 1))) for (const s of [d, -d]) if (free(i + s, j)) { move(k, i + s, j); break; }
     }
   };
-  T.water = (x, y) => { if (T.solid(x, y)) return false; const i = Math.round(x / S), j = Math.floor(y / S); for (let a = -8; a <= 8; a++) for (let b = 0; b < 8; b++) if (free(i + a, j - b)) T.add(i + a, j - b); return true; };
+  T.water = (x, y) => { if (T.solid(x, y)) y = T.y(x) - 6; const i = Math.round(x / S), j = Math.floor(y / S); for (let a = -8; a <= 8; a++) for (let b = 0; b < 8; b++) if (free(i + a, j - b)) T.add(i + a, j - b); return true; };
   const near = (x, y, r, fn) => { let n = 0; for (const k of [...T.wet]) { const [i, j] = cell(k); if (Math.hypot(i * S - x, j * S - y) < r) { fn(k); n++; } } return n; };
   T.drain = p => near(p.x, p.y, 70, k => T.wet.delete(k));
   T.collect = p => T.tank += near(p.x, p.y, 70, k => T.wet.delete(k));
   T.pour = p => { let n = Math.min(150, T.tank); T.tank -= n; while (n--) T.add(Math.round(p.x / S + R() * 8 - 4), Math.floor(p.y / S)); };
   T.step = function () {
-    old.step.call(T); T.n++; ripple();
+    old.step.call(T); T.n++;
     const cam = LS.camera, w = cam.W / cam.zoom, drop = (x, y) => T.rain.length < 250 && T.rain.push({ x, y });
     if (T.raining && T.n % 2 === 0) drop(cam.x + (R() - .5) * w, cam.y - cam.H / cam.zoom / 2);
     for (const c of LS.nature.clouds) if (c.type !== 'white' && R() < (c.type === 'storm' ? .7 : .35)) drop(c.x + (R() - .5) * 140 * c.s, c.y + 20);
-    T.rain = T.rain.filter(q => { q.y += 7; if (!T.solid(q.x, q.y) && !T.wet.has(key(Math.round(q.x / S), Math.floor(q.y / S)))) return q.y < 3000; T.splash(q.x, .7); T.add(Math.round(q.x / S), Math.floor((q.y - 7) / S)); return false; });
+    T.rain = T.rain.filter(q => { q.y += 7; if (!T.solid(q.x, q.y) && !T.wet.has(key(Math.round(q.x / S), Math.floor(q.y / S)))) return q.y < 3000; T.add(Math.round(q.x / S), Math.floor((q.y - 7) / S)); return false; });
     if (T.n % 2 === 0) T.flow();
     const g = LS.world.engine.gravity;
     for (const o of LS.objects.map(o => [o.body, o.veh]).concat(LS.npc.bodies().map(b => [b]))) {   // floating
       const [b, veh] = o; if (b.isStatic || (b.plugin.npc && b.plugin.npc.swim)) continue; const i = Math.round(b.position.x / S), a = Math.floor(b.bounds.min.y / S), z = Math.floor(b.bounds.max.y / S); let n = 0;
       for (let j = a; j <= z; j++) if (T.wet.has(key(i - 1, j)) || T.wet.has(key(i, j)) || T.wet.has(key(i + 1, j))) n++;
-      if (!n) continue; const f = n / (z - a + 1), lift = veh === 'boat' ? 2.6 : veh ? 0 : 1.5;
+      if (!n) continue; if (b.velocity.y > 2 && T.drops.length < 120) T.drops.push({ x: b.position.x + R() * 30 - 15, y: b.bounds.max.y - n * S, vx: R() * 3 - 1.5, vy: -R() * b.velocity.y }); const f = n / (z - a + 1), lift = veh === 'boat' ? 2.6 : veh ? 0 : 1.5;
       M.Body.applyForce(b, b.position, { x: 0, y: -b.mass * g.y * g.scale * f * lift }); M.Body.setVelocity(b, { x: b.velocity.x * .97, y: b.velocity.y * .92 });
-      if (lift) { const w = wave.get(i); M.Body.setVelocity(b, { x: b.velocity.x, y: b.velocity.y + (w ? w.v * .12 : 0) }); M.Body.setAngularVelocity(b, b.angularVelocity * .95); }
     }
   };
   const float = T.step;
@@ -124,11 +100,12 @@
     const b = dig.o.body, turn = Math.atan2(Math.sin(Math.atan2(y, x) - dig.a), Math.cos(Math.atan2(y, x) - dig.a));
     dig.a += Math.max(-.035, Math.min(.035, turn));
     const c = Math.cos(dig.a), s = Math.sin(dig.a), p = { x: b.position.x, y: b.position.y }, ang = dig.a + (dig.face < 0 ? Math.PI : 0), da = ang - b.angle;
-    M.Body.setAngle(b, ang); M.Body.translate(b, { x: c * 1.3, y: s * 1.3 });
+    M.Body.setAngle(b, ang); dig.o.run = performance.now(); const v = T.solid(b.position.x + c * 80, b.position.y + s * 80) ? .8 : 1.3;
+    M.Body.translate(b, { x: c * v, y: s * v });
     dig.w.forEach(q => { const dx = q.position.x - p.x, dy = q.position.y - p.y; M.Body.setPosition(q, { x: b.position.x + dx * Math.cos(da) - dy * Math.sin(da), y: b.position.y + dx * Math.sin(da) + dy * Math.cos(da) }); });
-    if (T.solid(b.position.x + c * 80, b.position.y + s * 80) && (dig.kg += .6) >= 6) {   // spoil heap beside the entrance
-      const x = dig.x0 + R() * 60 - 30; if (T.grains.length < 600) T.grains.push({ x, y: T.y(x) - 30, vx: 0, vy: 0, v: dig.kg }); else T.grains[Math.floor(R() * 600)].v += dig.kg; dig.kg = 0; }
+    const was = T.vol();
     for (const d of [-40, 20, 75]) T.hole(b.position.x + c * d, b.position.y + s * d, 46);
+    if ((dig.kg += T.vol() - was) >= 1500) { T.soil(dig.x0, dig.kg, [dig.x0 - dig.face * 50]); dig.kg = 0; }   // spoil heap behind the entrance
     const rim = Math.min(T.y(b.position.x - 110), T.y(b.position.x + 110)); if (s < -.2 && b.position.y < rim) end(rim);
   };
   T.data = () => Object.assign(old.data.call(T), { v: JSON.parse(JSON.stringify(T.v)), w: [...T.wet], tank: T.tank, pools: [] });
@@ -163,7 +140,7 @@
       prev = runs;
     }
     for (const c of chains) {
-      const top = c.map((r, n) => { const w = c.slice(Math.max(0, n - 6), n + 7), x = r.i * S; return [x, w.reduce((v, q) => v + q.a, 0) / w.length * S + (wave.get(r.i)?.h || 0) + Math.sin(x / 23 + t * 2) * .9 + Math.sin(x / 61 - t * 1.3) * .9]; });
+      const top = c.map((r, n) => { const w = c.slice(Math.max(0, n - 6), n + 7), x = r.i * S; return [x, w.reduce((v, q) => v + q.a, 0) / w.length * S + Math.sin(x / 23 + t * 2) * 1.6]; });
       const bot = c.map(r => { const x = r.i * S, y = r.b * S; return [x, T.solid(x, y + 4) ? T.floor(x, y - 4) : y]; });
       for (const l of [top, bot]) { l.unshift([l[0][0] - 4, l[0][1]]); l.push([l[l.length - 1][0] + 4, l[l.length - 1][1]]); }
       const path = l => l.forEach(([x, y], n) => n ? ctx.lineTo(x, y) : ctx.moveTo(x, y)), y0 = Math.min(...top.map(q => q[1]));

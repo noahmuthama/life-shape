@@ -59,6 +59,10 @@
         Matter.Body.setPosition(n.body, { x: c.p.x, y: -half - c.up }); Matter.Body.setVelocity(n.body, { x: 0, y: 0 }); }
     },
     ripe(p) { return p.g >= 1 && p.f >= 1 && p.n > 0; },
+    eat(n) {   // walk to the nearest ripe plant and eat once
+      const x = n.body.position.x, p = this.plants.filter(q => this.ripe(q) && Math.abs(q.x - x) < 500).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+      if (!p) return alert('No ripe fruit nearby. Plant something and wait for fruit.'); n.food = p;
+    },
     step(dt) {
       if (!this.frozen) this.time = (this.time + dt / 1000 / this.day * 24) % 24;
       for (const c of this.clouds) c.x += dt * .006;
@@ -74,13 +78,13 @@
       for (const n of LS.npc.list) {
         if (n.look.kind === 'creature' || n.ride || n.inside || !n.alive) continue;
         const x = n.body.position.x, busy = n === LS.npc.selected && (LS.pad.l || LS.pad.r || LS.pad.u || LS.pad.d);
-        n.full = Math.max(0, (n.full || 0) - dt); if (busy) n.food = null;
-        else if (!n.food && !n.act && n !== LS.npc.selected && !n.full) n.food = this.plants.find(p => this.ripe(p) && Math.abs(p.x - x) < 500) || null;
+        if (busy) n.food = null;
+        
         const p = n.food; if (!p) continue;
         if (!this.plants.includes(p) || !this.ripe(p)) { n.food = null; continue; }
         const dx = p.x - x; n.facing = dx < 0 ? -1 : 1; n.pose = null;
         if (Math.abs(dx) > 26) Matter.Body.setVelocity(n.body, { x: n.facing * 2.2, y: n.body.velocity.y });
-        else { p.n--; n.health = Math.min(100, n.health + 12); n.act = { k: 'eat', el: 0, ms: 1600 }; n.food = null; n.full = 20000; }
+        else { p.n--; n.health = Math.min(100, n.health + 12); n.act = { k: 'eat', el: 0, ms: 1600 }; n.food = null; }
       }
     },
     sky(c) {

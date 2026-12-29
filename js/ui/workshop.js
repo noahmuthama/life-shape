@@ -22,20 +22,52 @@
       M.Composite.add(W, this.bodies);
     },
     set(i, v) { v = clamp(v, -1e5, 1e5); const was = this.d[i] || 0; if (Math.abs(v) < .5) delete this.d[i]; else this.d[i] = v; this.dirty = true; return v - was; },
-    soil(x, area) {   // dug earth flies up as loose clods
-      const n = Math.min(60, Math.ceil(area / 400)); for (let k = 0; k < n && this.grains.length < 600; k++) this.grains.push({ x: x + Math.random() * 16 - 8, y: this.y(x) - 10, vx: (Math.random() - .5) * 7, vy: -3 - Math.random() * 4, v: area / 200 / n });
+    soil(x, area, spots, width = 0) {   // dug earth is thrown out of the hole and heaps up beside it
+      if (area <= 0) return;
+      const n = Math.max(6, Math.min(140, Math.ceil(area / 250))), v = area / 200 / n, off = 30 + Math.sqrt(n) * 6, t = 40;
+      spots = spots || [x - off, x + width + off];
+      for (let k = 0; k < n; k++) {
+        if (this.grains.length >= 900) { this.grains[Math.floor(Math.random() * 900)].v += v; continue; }   // full: keep the weight
+        const sx = x + Math.random() * width, sy = this.y(sx) - 8, tx = spots[k % spots.length] + (Math.random() - .5) * 24;
+        this.grains.push({ x: sx, y: sy, vx: (tx - sx) / t, vy: (this.y(tx) - sy - .15 * t * (t + 1)) / t, v });
+      }
+    },
+    vol() {   // how much earth has been taken out, surface and tunnels together
+      let a = 0; for (const k in this.d) a += this.d[k];
+      for (const k in this.v || {}) for (const q of this.v[k]) a += q[1] - q[0];
+      return a * S;
+    },
+    settle() {   // loose soil falls, slides down steep sides and stacks into heaps
+      const h = {}, top = i => this.y(i * S + 4) - (h[i] || 0);
+      this.grains.forEach((g, k) => {
+        if (!g.rest) {
+          g.vy += .3; g.x += g.vx; g.y += g.vy;
+          if (g.vy <= 0 || g.y < top(Math.floor(g.x / S)) - 4) return;
+          if (g.vy > 2) this.splash(g.x, 1);
+          g.rest = true; g.vx = g.vy = 0;
+        }
+        let i = Math.floor(g.x / S);
+        for (let n = 0; n < 12; n++) {
+          const l = top(i - 1), r = top(i + 1); if (Math.max(l, r) - top(i) <= 7) break;
+          i += l > r ? -1 : 1; g.x = i * S + 1 + k % 6;
+        }
+        const y = top(i) - 4; g.y = g.y < y - 6 ? g.y + 6 : y; h[i] = (h[i] || 0) + 4;
+      });
     },
     cut(pts, raise) {   // the ground takes the shape of the drawn line
+      let total = 0;
       for (let k = 1; k < pts.length; k++) {
         const [p, q] = pts[k - 1].x < pts[k].x ? [pts[k - 1], pts[k]] : [pts[k], pts[k - 1]]; let removed = 0;
         for (let i = Math.ceil(p.x / S); i * S <= q.x; i++) { const y = p.y + (q.y - p.y) * (i * S - p.x) / (q.x - p.x || 1), now = this.d[i] || 0; if (raise ? y < now : y > now) removed += Math.max(0, this.set(i, y)) * S; }
-        if (removed) this.soil((p.x + q.x) / 2, removed);
+        total += removed;
       }
+      const xs = pts.map(p => p.x), lo = Math.min(...xs);
+      this.soil(lo, total, null, Math.max(...xs) - lo);
       this.build();
     },
     drill(x, speed) {   // round-bottomed bite
       let area = 0; for (let i = Math.ceil((x - 40) / S); i * S < x + 40; i++) area += this.set(i, (this.d[i] || 0) + speed * (.5 + .5 * Math.cos((i * S - x) / 40 * Math.PI))) * S;
-      this.spill = (this.spill || 0) + area; if (this.spill > 400) { this.soil(x, this.spill); this.spill = 0; }
+      this.spill = (this.spill || 0) + area; if (this.spill > 400) { this.soil(x - 40, this.spill, [x - 90, x + 90], 80); this.spill = 0; }
     },
     basin(x, level) {   // water spreads from the tapped spot until the banks stop it
       if (this.y(x) <= level + 2) return null; let a = x, b = x;
@@ -53,12 +85,12 @@
     load(v) {
       v = v || {}; this.d = {}; this.drops = [];
       for (const [k, q] of Object.entries(v.d || {}).slice(0, 20000)) { const i = Math.round(+k), h = clamp(q, -1e5, 1e5); if (!Number.isFinite(i)) continue; if (v.s === S) this.d[i] = h; else for (let j = 0; j < 3; j++) this.d[i * 3 + j] = h; }
-      this.grains = (v.grains || []).slice(0, 600).map(g => ({ x: +g.x || 0, y: +g.y || 0, vx: 0, vy: 0, v: clamp(g.v || 1, 0, 500) }));
+      this.grains = (v.grains || []).slice(0, 900).map(g => ({ x: +g.x || 0, y: +g.y || 0, vx: 0, vy: 0, v: clamp(g.v || 1, 0, 500) }));
       this.pools = []; this.build(); (v.pools || []).slice(0, 40).forEach(p => Number.isFinite(p.level) && this.water(+p.x || 0, +p.level));
     },
     step() {
       if (this.dirty && ++this.tick % 6 === 0) { this.build(); this.pools = this.pools.map(p => this.basin(p.x, p.level)).filter(Boolean); }
-      for (const g of this.grains) { g.vy += .3; g.x += g.vx; g.y += g.vy; const f = this.y(g.x) - 3; if (g.y > f) { if (g.vy > 2) this.splash(g.x, 1); g.y = f; g.vx = g.vy = 0; } }
+      this.settle();
       for (const q of this.drops) { q.vy += .3; q.x += q.vx; q.y += q.vy; }
       this.drops = this.drops.filter(q => { const p = this.poolAt(q.x); return q.y < (p && q.vy > 0 ? p.level : this.y(q.x)); });
       for (const p of this.pools) { const { h, v } = p, n = h.length;
@@ -84,10 +116,16 @@
         if (o.veh === 'boat' && pad.r - pad.l && [-70, 0, 70].some(d => this.waterTop(b.position.x + d, b.bounds.min.y, b.bounds.max.y + 10) !== null || LS.particles.list.some(p => LS.elements[p.k].kind === 'liquid' && Math.abs(p.x - b.position.x - d) < 35 && p.y > b.bounds.min.y && p.y < b.bounds.max.y + 10))) M.Body.setVelocity(b, { x: (pad.r - pad.l) * 4, y: b.velocity.y });
         const bite = q => { if (this.y(q.x) - q.y < 45) this.drill(q.x, 1.2); };
         if (o.veh === 'drill' && pad.d) bite(at(92 * dir, 40));
-        if (o.veh === 'collector') {
+        if (o.veh === 'collector') {   // scoop cycle: lower, bite, lift, tip into the bed
           this.grains = this.grains.filter(g => { const take = (o.ex.stock || 0) < 300 && g.x > b.bounds.min.x - 20 && g.x < b.bounds.max.x + 20 && g.y > b.position.y - 10 && g.y < b.bounds.max.y + 45; if (!take) return true; const n = Math.min(g.v, 300 - (o.ex.stock || 0)); o.ex.stock = (o.ex.stock || 0) + n; g.v -= n; return g.v > .01; });
           const press = pad.d && LS.objects.find(q => q.veh === 'press' && Math.abs(q.body.position.x - b.position.x) < 230);
-          if (press && o.ex.stock) { const n = Math.min(2, o.ex.stock); o.ex.stock -= n; press.ex.stock = (press.ex.stock || 0) + n; }
+          if (press) { o.cyc = 0; const n = Math.min(1.5, o.ex.stock || 0); if (n) { o.ex.stock -= n; press.ex.stock = (press.ex.stock || 0) + n; o.feed = { to: press, t: performance.now() }; } }
+          else if (o.cyc || pad.d) {
+            const was = o.cyc || 0, u = was + 1 / 100;
+            if (was < .35 && u >= .35 && (o.ex.stock || 0) < 300) { const q = at(90 * dir, 40); if (this.y(q.x) - q.y < 45) { let area = 0; for (let i = Math.ceil((q.x - 30) / S); i * S < q.x + 30; i++) area += this.set(i, (this.d[i] || 0) + 14 * Math.cos((i * S - q.x) / 30 * Math.PI / 2)) * S; o.load = area / 100; this.build(); } }
+            if (was < .75 && u >= .75 && o.load) { o.ex.stock = Math.min(300, (o.ex.stock || 0) + o.load); o.load = 0; }
+            o.cyc = u >= 1 ? 0 : u;
+          }
         }
         for (const p of o.ex.parts || []) {
           if (p.role === 'thruster' && pad.u) { const a = b.angle + p.r * dir * Math.PI / 180, k = (b.mass + 3) * .0014, d = { x: -Math.sin(a), y: Math.cos(a) };
@@ -113,7 +151,7 @@
         ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.5)'; for (let x = p.a + 30; x < p.b - 30; x += 70) { const y = p.level + 14 + (x % 3) * 6; if (this.y(x) > y + 6) { ctx.beginPath(); ctx.moveTo(x + Math.sin(t + x) * 6, y); ctx.quadraticCurveTo(x + 10, y - 4, x + 20 + Math.sin(t + x) * 6, y); ctx.stroke(); } }
       }
       ctx.fillStyle = '#9fe4ff'; for (const q of this.drops) { ctx.beginPath(); ctx.arc(q.x, q.y, 2.5, 0, 7); ctx.fill(); }
-      this.grains.forEach((g, i) => { ctx.fillStyle = ['#6b4423', '#8a5a2b', '#a06c3c'][i % 3]; ctx.beginPath(); ctx.ellipse(g.x, g.y, 3 + i % 3, 2 + i % 2, i, 0, 7); ctx.fill(); });
+      this.grains.forEach((g, i) => { ctx.fillStyle = ['#e0a866', '#c98a48', '#ad7034'][i % 3]; ctx.beginPath(); ctx.ellipse(g.x, g.y, 5 + i % 2, 4 + i % 2, i, 0, 7); ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#3a2210'; ctx.stroke(); });
       ctx.fillStyle = '#000'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
       for (const o of LS.objects) if (o.veh === 'press' || o.veh === 'collector') {
         const kg = o.ex.stock || 0, b = o.body;
@@ -121,6 +159,8 @@
           ctx.fillStyle = '#8a5a2b'; ctx.fillRect(-65, -4 - 30 * f, 70, 30 * f); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.strokeRect(-65, -34, 70, 30); ctx.restore(); }
         ctx.fillStyle = '#000'; ctx.fillText('Soil ' + Math.round(kg) + (o.veh === 'collector' ? ' / 300 kg' : ' kg'), b.position.x, b.bounds.min.y - 10);
       }
+      for (const o of LS.objects) if (o.feed && performance.now() - o.feed.t < 120) { const a = o.body.position, z = o.feed.to.body.position; ctx.fillStyle = '#8a5a2b';
+        for (let i = 0; i < 8; i++) { const u = (performance.now() / 500 + i / 8) % 1; ctx.beginPath(); ctx.arc(a.x + (z.x - a.x) * u, a.y - 30 + (z.y - a.y - 20) * u - Math.sin(u * Math.PI) * 50, 3, 0, 7); ctx.fill(); } }
       const s = this.stroke; if (s) { ctx.setLineDash([8, 6]); ctx.strokeStyle = '#1f5bff'; ctx.lineWidth = 3; ctx.beginPath(); s.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke(); ctx.setLineDash([]); }
     }
   };
@@ -150,14 +190,14 @@
   let tool = null;
   const note = document.createElement('div'); note.style.cssText = 'position:fixed;left:50%;top:96px;transform:translateX(-50%);z-index:44;display:none;gap:8px;align-items:center;padding:6px 10px;border-radius:10px;background:var(--bar);border:1px solid var(--line);color:var(--text);max-width:90vw';
   note.innerHTML = '<span></span><button class="btn">Done</button>'; document.body.appendChild(note);
-  const use = k => { tool = k; T.stroke = null; note.style.display = k ? 'flex' : 'none'; if (k) note.firstChild.textContent = { dig: 'Draw the shape of your cut below the ground line.', raise: 'Draw the outline of the new land above the ground.', water: 'Tap inside a hole, at the height you want the water.', drain: 'Tap the water to remove it.', tunnel: 'Draw the path of your tunnel.', collect: 'Tap water to collect it.', pour: 'Tap to pour collected water. Tank: ' + Math.round(T.tank) }[k]; };
+  const use = k => { tool = k; T.stroke = null; note.style.display = k ? 'flex' : 'none'; if (k) note.firstChild.textContent = { dig: 'Draw the shape of your cut below the ground line.', raise: 'Draw the outline of the new land above the ground.', water: 'Tap anywhere to add water.', drain: 'Tap the water to remove it.', tunnel: 'Draw the path of your tunnel.', collect: 'Tap water to collect it.', pour: 'Tap to pour collected water. Tank: ' + Math.round(T.tank) }[k]; };
   note.lastChild.onclick = () => use(null);
   LS.landTools = (sheet, tile, row, close) => { const r = row(); [['dig', 'Cut land'], ['raise', 'Raise land'], ['water', 'Add water'], ['drain', 'Remove water'], ['tunnel', 'Cut tunnel'], ['collect', 'Collect water'], ['pour', 'Pour water'], ['rain', 'Rain on / off']].forEach(([k, l]) => tile(r, l, '', () => { close(); if (k === 'rain') T.raining = !T.raining; else use(k); })); };
   const cv = document.getElementById('world');
   const at = e => { const r = cv.getBoundingClientRect(); return LS.camera.toWorld(e.clientX - r.left, e.clientY - r.top); };
   cv.addEventListener('pointerdown', e => {
     if (!tool) return; e.stopImmediatePropagation(); cv.setPointerCapture(e.pointerId); const p = at(e);
-    if (tool === 'water') { if (!T.water(p.x, p.y)) alert('Water needs a hole. Cut one first, then tap inside it.'); }
+    if (tool === 'water') { T.water(p.x, p.y); }
     else if (tool === 'drain') T.drain(p);
     else if (tool === 'collect') { T.collect(p); note.firstChild.textContent = 'Tank: ' + T.tank; }
     else if (tool === 'pour') { T.pour(p); note.firstChild.textContent = 'Tank: ' + T.tank; }
@@ -180,12 +220,14 @@
     shown.textContent = have < 5 ? '(need 5 kg)' : size.value + ' of ' + have + ' kg';
   }, 200);
   make.onclick = () => {
-    const o = driven(); if (!o) return; const have = o.ex.stock || 0; if (have < 5) return alert('The press needs at least 5 kg of soil. Bring some with the collector and hold \u25bc beside the press.');
+    const o = driven(); if (!o || performance.now() - (o.pressing || -1e9) < 1500) return; const have = o.ex.stock || 0; if (have < 5) return alert('The press needs at least 5 kg of soil. Bring some with the collector and hold \u25bc beside the press.');
     const kind = sel.value, text = words.value.trim(); if (kind === 'text' && !text) return alert('Type the words first.');
     const n = Math.min(+size.value, have), a = n * 200, s = Math.sqrt(a) / 2, t = Math.sqrt(a / 1.7), side = o.ex.dir || 1;
+    o.ex.stock = have - n; chosen = null; o.pressing = performance.now();
+    setTimeout(() => { if (!LS.objects.includes(o)) return;
     if (kind === 'text') { const h = Math.max(16, Math.sqrt(a / (.6 * text.length))), x = o.body.position.x - side * (110 + h * text.length * .3); LS.shapes.text(text, h, x, T.y(x) - h / 2 - 10, '#8a5a2b'); }
     else { const x = o.body.position.x - side * (110 + s);
       LS.shapes.restore({ kind, r: Math.sqrt(a / Math.PI), verts: kind === 'circle' ? null : kind === 'rect' ? [{ x: -s, y: -s }, { x: s, y: -s }, { x: s, y: s }, { x: -s, y: s }] : [{ x: 0, y: -t }, { x: t, y: t * .7 }, { x: -t, y: t * .7 }], x, y: T.y(x) - 2 * s - 10, a: 0, color: '#8a5a2b', ex: {}, props: {} }); }
-    o.ex.stock = have - n; chosen = null;
+    }, 1500);
   };
 })();

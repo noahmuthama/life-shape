@@ -13,9 +13,13 @@
     drill: ['Drill rig', '-70,-12 -20,-12 -20,-38 25,-38 40,-6 60,-6 60,18 -70,18', [.18, .82], 18, 1, 18],
     collector: ['Soil collector', '-80,-34 -66,-34 -66,-4 6,-4 6,-36 38,-36 54,-6 70,-6 70,16 -80,16', [.18, .82], 17, 1, 14],
     press: ['Shape press', '-75,-50 -15,-50 -15,-6 25,-6 25,-38 55,-38 72,-6 72,18 -75,18', [.18, .82], 18, 1, 24],
+    bulldozer: ['Bulldozer', '-70,-10 -15,-10 -15,-40 30,-40 45,-6 65,-6 65,18 -70,18', [.18, .82], 18, 1, 28],
+    crane: ['Crane', '-70,-10 -15,-10 -15,-40 30,-40 45,-6 65,-6 65,18 -70,18', [.18, .82], 18, 1, 26],
+    harvester: ['Harvester', '-70,-10 -15,-10 -15,-40 30,-40 45,-6 65,-6 65,18 -70,18', [.18, .82], 18, 1, 20],
+    dumper: ['Dump truck', '-100,-30 -88,-30 -88,-4 15,-4 15,-44 55,-44 70,-6 82,-6 82,18 -100,18', [.14, .34, .84], 18, 1, 28],
       rocket: ['Rocket', '0,-80 20,-45 20,30 36,55 -36,55 -20,30 -20,-45', [], 0, 1, 8]
   };
-  const win = { car: [[-18,-27,18,22],[4,-27,18,22]], pickup: [[29,-35,14,25],[13,-35,14,25]], lorry: [[72,-53,17,28],[53,-53,17,28]], picker: [[35,-31,28,27]], plane: [[18,-11,17,15],[-6,-11,17,15]], rocket: [[-13,-42,26,28]], drill: [[-14,-33,30,24]], collector: [[10,-31,24,23]], press: [[29,-33,24,23]], boat: [[-32,-36,26,24], [6,-36,26,24]] };
+  const win = { car: [[-18,-27,18,22],[4,-27,18,22]], pickup: [[29,-35,14,25],[13,-35,14,25]], lorry: [[72,-53,17,28],[53,-53,17,28]], picker: [[35,-31,28,27]], plane: [[18,-11,17,15],[-6,-11,17,15]], rocket: [[-13,-42,26,28]], drill: [[-14,-33,30,24]], collector: [[10,-31,24,23]], press: [[29,-33,24,23]], bulldozer: [[-10,-35,30,24]], crane: [[-10,-35,30,24]], harvester: [[-10,-35,30,24]], dumper: [[24,-39,24,24]], boat: [[-32,-36,26,24], [6,-36,26,24]] };
   let fx = [];
   const rot = (x, y, a) => ({ x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) });
   const at = (o, x, y) => { const r = rot(x, y, o.body.angle); return { x: o.body.position.x + r.x, y: o.body.position.y + r.y }; };
@@ -224,10 +228,19 @@
         if (o.veh !== 'rocket' && o.veh !== 'plane' && o.veh !== 'boat') { ctx.lineWidth = 1; ctx.strokeRect(x - 2, y + h + 1, w + 4, Math.max(8, Y(16) - y - h)); ctx.fillStyle = '#0a1b3d'; ctx.fillRect(x + 1, y + h + 5, 7, 2); }
       });
       const shape = (pts, col) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#0a1b3d'; ctx.stroke(); };
-      if (o.veh === 'drill') { shape([[52, 2], [70, -8], [92, 40]], '#8b93a3'); [.3, .55, .8].forEach(u => shape([[52 + 40 * u, 2 + 38 * u], [70 + 22 * u, -8 + 48 * u]], '#8b93a3')); }
-      if (o.veh === 'press') { shape([[-68, -46], [-22, -46], [-22, -38], [-68, -38]], '#8b93a3'); shape([[-49, -38], [-41, -38], [-41, -24], [-49, -24]], '#c9d1e0'); shape([[-64, -24], [-26, -24], [-26, -16], [-64, -16]], '#8b93a3'); }
-      if (o.veh === 'collector') shape([[66, 4], [92, 30], [66, 28]], '#f5b700');
+      if (o.veh === 'drill') { const now = performance.now(), on = now - (o.run || -1e9) < 120, j = on ? Math.sin(now / 18) * 1.5 : 0, spin = on ? now / 600 % .25 : 0;
+        shape([[52 + j, 2], [70 + j, -8], [92 + j, 40]], '#8b93a3'); [.05, .3, .55, .75].forEach(k => { const u = k + spin; shape([[52 + 40 * u + j, 2 + 38 * u], [70 + 22 * u + j, -8 + 48 * u]], '#8b93a3'); }); }
+      const ram = (performance.now() - (o.pressing || -1e9)) / 1500, push = ram < 1 ? Math.sin(Math.PI * ram) * 12 : 0;
+      if (o.veh === 'press') { shape([[-68, -46], [-22, -46], [-22, -38], [-68, -38]], '#8b93a3'); shape([[-49, -38], [-41, -38], [-41, -24 + push], [-49, -24 + push]], '#c9d1e0'); shape([[-64, -24 + push], [-26, -24 + push], [-26, -16 + push], [-64, -16 + push]], '#8b93a3'); }
+      if (o.veh === 'collector') { const K = [[0, 88, 18], [.35, 92, 40], [.5, 74, 36], [.75, 10, -52], [1, 88, 18]], u = o.cyc || 0, i = Math.max(1, K.findIndex(k => k[0] >= u)), [a, ax, ay] = K[i - 1], [z, zx, zy] = K[i], f = (u - a) / (z - a), x = ax + (zx - ax) * f, y = ay + (zy - ay) * f;
+        const arm = [[52, -10], [(52 + x) / 2 + 8, Math.min(-10, y) - 24], [x, y - 8]]; [[8, '#0a1b3d'], [5, '#f5b700']].forEach(([w, col]) => { ctx.beginPath(); arm.forEach(([px, py], n) => n ? ctx.lineTo(X(px), Y(py)) : ctx.moveTo(X(px), Y(py))); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke(); });
+        if (o.load) shape([[x - 9, y - 10], [x, y - 18], [x + 9, y - 10]], '#8a5a2b'); shape([[x - 12, y - 10], [x + 12, y - 10], [x + 6, y + 6], [x - 8, y + 6]], '#f5b700'); }
       if (o.veh === 'plane') { poly('8,1 -34,36 -16,36 34,2'); ctx.fillStyle = '#0a1b3d'; ctx.beginPath(); ctx.ellipse(X(-6), Y(13) + 4, 14, 6, 0, 0, 7); ctx.fill(); }
+      const stroke = (pts, col, w) => { ctx.beginPath(); pts.forEach(([px, py], n) => n ? ctx.lineTo(X(px), Y(py)) : ctx.moveTo(X(px), Y(py))); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke(); };
+      if (o.veh === 'bulldozer') { stroke([[55, 8], [86, 16]], '#0a1b3d', 7); shape([[84, -16], [96, -12], [96, 34], [84, 30]], '#f5b700'); }
+      if (o.veh === 'crane') { stroke([[-50, -10], [10, -100], [110, -110]], '#0a1b3d', 9); stroke([[-50, -10], [10, -100], [110, -110]], '#f5b700', 5); if (!o.hook) stroke([[110, -110], [110, -60]], '#0a1b3d', 2); }
+      if (o.veh === 'harvester') { stroke([[55, 0], [90, 0]], '#0a1b3d', 7); const u = performance.now() / (o.run && performance.now() - o.run < 200 ? 100 : 1e9); for (let k = 0; k < 4; k++) { const a = u + k * Math.PI / 2; stroke([[90, 0], [90 + 22 * Math.cos(a), 22 * Math.sin(a)]], '#1fa971', 5); } }
+      if (o.veh === 'dumper') { const f = Math.min(1, (o.ex.stock || 0) / 900); if (f) shape([[-84, -5], [-40, -5 - 34 * f], [10, -5]], '#c98a48'); }
       if (o.veh !== 'bicycle' && o.veh !== 'rocket' && o.veh !== 'boat') [[c[1] - 5, '#ffe27a'], [c[0] + 1, '#e8453c']].forEach(([x, col]) => { ctx.fillStyle = col; ctx.fillRect(x, Y(8), 4, 7); });   // head and tail lights
       ctx.restore();
     },

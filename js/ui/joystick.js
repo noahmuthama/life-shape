@@ -17,10 +17,13 @@
   const acts = document.getElementById('acts'), grab = document.getElementById('aGrab'), lift = document.getElementById('aLift');
   grab.onclick = () => { const n = LS.npc.selected; if (n) LS.npc.hold(n); };
   lift.onclick = () => { const h = LS.npc.selected && LS.npc.selected.holding; if (h) h.high = !h.high; };
+  const eat = document.createElement('button'); eat.className = grab.className; eat.textContent = 'Eat'; acts.append(eat);
+  eat.onclick = () => { const n = LS.npc.selected; if (n) LS.nature.eat(n); };
   setInterval(() => {
     const n = LS.npc.selected, h = n && n.holding;
     pad.classList.toggle('hidden', !n && !LS.vehicles.active());
-    acts.classList.toggle('hidden', !n || n.ride || !(h || LS.npc.near(n)));
+    acts.classList.toggle('hidden', !n || !!n.ride);
+    grab.classList.toggle('hidden', !n || !(h || LS.npc.near(n))); eat.classList.toggle('hidden', !n || n.look.kind === 'creature' || !!n.inside);
     grab.textContent = h ? 'Release' : 'Grab'; lift.textContent = h && h.high ? 'Lower' : 'Lift'; lift.classList.toggle('hidden', !h);
   }, 150);
 })();
