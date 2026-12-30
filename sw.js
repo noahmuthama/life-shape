@@ -1,7 +1,7 @@
-const CACHE = 'life-shape-v49';
+const CACHE = 'life-shape-v50';
 const CORE = ['./','index.html','auth.html','studio.html','manifest.webmanifest',
 'css/base.css','css/theme.css','css/landing.css','css/auth.css','css/navbar.css','css/studio.css',
-'js/ui/earth.js','js/ui/industry.js','js/ui/rail.js','js/core/config.js','js/core/theme.js','js/core/router.js','js/core/utils.js','js/core/pwa.js','js/core/storage.js','js/core/project.js',
+'js/ui/earth.js','js/ui/industry.js','js/core/config.js','js/core/theme.js','js/core/router.js','js/core/utils.js','js/core/pwa.js','js/core/storage.js','js/core/project.js',
 'js/auth/auth.js','js/auth/session.js',
 'js/engine/camera.js','js/engine/elements.js','js/engine/particles.js','js/engine/deform.js','js/engine/world.js','js/engine/renderer.js','js/engine/physics.js','js/engine/matter-states.js','js/engine/interactions.js',
 'js/objects/object-model.js','js/objects/joints.js','js/ui/maker.js','js/objects/shapes.js','js/objects/vehicles.js','js/objects/shape-editor.js','js/objects/subdivide.js',
