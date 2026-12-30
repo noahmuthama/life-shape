@@ -3,6 +3,7 @@
   const T = LS.terrain, M = Matter, K = ['iron', 'copper', 'crystal'], COL = { iron: '#c9d1e0', copper: '#e07b39', crystal: '#7ee8fa' };
   const fresh = () => ({ mined: [], ore: [], lifts: [], carts: [], factories: [], basket: [], dropped: [], held: [], stock: { iron: 0, copper: 0, crystal: 0 }, pumps: [], belts: [] });
   let W = fresh(), mined = new Set(), making = null;
+  LS.works = () => W;
   const say = t => alert(t), who = () => LS.npc.selected, feet = n => n.body.bounds.max.y, px = n => n.body.position.x;
   const here = () => who() ? px(who()) + who().facing * 60 : LS.camera.toWorld(LS.camera.W / 2, LS.camera.H / 2).x;
   const list = o => K.filter(k => o[k]).map(k => o[k] + ' ' + k).join(', ') || 'nothing';
@@ -43,11 +44,13 @@
 
   // placed machines: tap to select, drag to move, then edit, duplicate or delete
   let sel = null, drag = false;
-  const depth = q => q.depth || 300, rail = q => { if (q.x0 === undefined) { q.x0 = q.x; q.rd = q.dir || 1; q.len = 300; } return q; };
-  const moveTo = (q, k, x, y) => { q.x = x; q.y = y; if (k === 'lift') q.top = q.to = y; if (k === 'cart') { rail(q); q.x0 = x; } };
+  const depth = q => q.depth || 300;
+  const riding = new WeakMap();   // trolley -> the rail it is on (not saved)
+  const start = c => { if (!c.on && !LS.rail.find(c)) return say('Draw a rail first (Rail \u2192 Draw rail), then put the trolley on it.'); c.on = !c.on; };
+  const moveTo = (q, k, x, y) => { q.x = x; q.y = y; if (k === 'lift') q.top = q.to = y; };
   const drop1 = (q, k) => { q.held = false; if (k === 'lift') q.fall = true; };
-  const handle = (q, k) => k === 'lift' ? { x: q.x, y: q.top + depth(q) } : k === 'cart' ? { x: rail(q).x0 + q.len * q.rd, y: q.y } : null;
-  const setRail = (q, k, v) => { if (k === 'lift') { q.depth = Math.max(60, v); q.to = Math.min(q.to, q.top + q.depth); } else q.len = Math.max(60, v); };
+  const handle = (q, k) => k === 'lift' ? { x: q.x, y: q.top + depth(q) } : null;
+  const setRail = (q, v) => { q.depth = Math.max(60, v); q.to = Math.min(q.to, q.top + q.depth); };   // lift shaft length
   const boxOf = (q, k) => { const z = q.s || 1; if (k === 'tool') return [q.x - 30 * z, q.y - 50 * z, q.x + 30 * z, q.y + 6]; if (k === 'lift') return [q.x - 40 * z, q.y - 75, q.x + 40 * z, q.y + 12]; if (k === 'factory') { const y = q.y; return [q.x - 80 * z, y - 150 * z, q.x + 80 * z, y]; }
     if (k === 'belt') { const e = q.x + q.dir * 240 * z; return [Math.min(q.x, e), q.y - 16, Math.max(q.x, e), q.y + 14]; } return [q.x - 36 * z, q.y - (k === 'pump' ? 80 : 40) * z, q.x + 36 * z, q.y + 8]; };
   const place = (k, x, n) => { const q = { x, y: n ? feet(n) : T.y(x), dir: n ? n.facing : 1, on: false, load: {} }; if (k === 'lift') q.top = q.y = q.to = T.y(x); if (k === 'factory') q.y = T.y(x); W[KINDS[k][0]].push(q); choose({ q, k }); };
@@ -56,16 +59,16 @@
   bar.append(name, tint);
   const bb = (label, fn) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = label; b.onclick = () => sel && fn(sel.q, sel.k); bar.append(b); return b; };
   const duplicate = () => { const q = JSON.parse(JSON.stringify(sel.q)); q.load = {}; moveTo(q, sel.k, q.x + 110 * (q.s || 1), sel.k === 'lift' ? q.top : q.y); drop1(q, sel.k); W[KINDS[sel.k][0]].push(q); choose({ q, k: sel.k }); };
-  const go = bb('Start', q => { q.on = !q.on; choose(sel); });
-  bb('Flip', (q, k) => { q.dir = -(q.dir || 1); if (k === 'cart') rail(q).rd = q.dir; }); bb('Bigger', q => q.s = Math.min(3, (q.s || 1) * 1.25)); bb('Smaller', q => q.s = Math.max(.5, (q.s || 1) / 1.25));
+  const go = bb('Start', q => { start(q); choose(sel); });
+  bb('Flip', q => q.dir = -(q.dir || 1)); bb('Bigger', q => q.s = Math.min(3, (q.s || 1) * 1.25)); bb('Smaller', q => q.s = Math.max(.5, (q.s || 1) / 1.25));
   bb('Duplicate', duplicate); bb('Delete', (q, k) => { const L = W[KINDS[k][0]]; L.splice(L.indexOf(q), 1); choose(null); }); bb('Done', () => choose(null));
-  const only = [[bb('Up', q => q.to = q.top), 'lift'], [bb('Down', q => q.to = q.top + depth(q)), 'lift'], [bb('Rail +', (q, k) => setRail(q, k, (k === 'lift' ? depth(q) : rail(q).len) + 100)), 'lift cart'], [bb('Rail \u2212', (q, k) => setRail(q, k, (k === 'lift' ? depth(q) : rail(q).len) - 100)), 'lift cart'],
+  const only = [[bb('Up', q => q.to = q.top), 'lift'], [bb('Down', q => q.to = q.top + depth(q)), 'lift'], [bb('Rail +', q => setRail(q, depth(q) + 100)), 'lift'], [bb('Rail \u2212', q => setRail(q, depth(q) - 100)), 'lift'],
     [bb('Give to person', q => { const n = LS.npc.list.filter(p => !p.ride).sort((a, b) => Math.abs(px(a) - q.x) - Math.abs(px(b) - q.x))[0]; if (!n) return say('Add a person first.'); drop(n); n.tool = q.t; W.dropped.splice(W.dropped.indexOf(q), 1); choose(null); }), 'tool']];
-  function choose(v) { sel = v; bar.style.display = v ? 'flex' : 'none'; if (!v) return; name.textContent = v.k === 'tool' ? v.q.t : KINDS[v.k][1]; tint.style.display = v.k === 'tool' ? 'none' : ''; only.forEach(([b, ks]) => b.style.display = ks.includes(v.k) ? '' : 'none'); go.style.display = v.k === 'cart' ? '' : 'none'; go.textContent = v.q.on ? 'Stop' : 'Start'; }
+  function choose(v) { sel = v; panel.hidden = !(v && v.k === 'factory'); bar.style.display = v ? 'flex' : 'none'; if (!v) return; name.textContent = v.k === 'tool' ? v.q.t : KINDS[v.k][1]; tint.style.display = v.k === 'tool' ? 'none' : ''; only.forEach(([b, ks]) => b.style.display = ks.includes(v.k) ? '' : 'none'); go.style.display = v.k === 'cart' ? '' : 'none'; go.textContent = v.q.on ? 'Stop' : 'Start'; }
   document.body.append(bar);
   const cv = document.getElementById('world'), at = e => { const r = cv.getBoundingClientRect(); return LS.camera.toWorld(e.clientX - r.left, e.clientY - r.top); };
   cv.addEventListener('pointerdown', e => {
-    if (LS.input.tool !== 'select' || LS.nature.placing) return; const p = at(e);
+    if (LS.railMode || LS.input.tool !== 'select' || LS.nature.placing) return; const p = at(e);
     const begin = v => { e.stopImmediatePropagation(); cv.setPointerCapture(e.pointerId); LS.select(null); choose(v); };
     if (sel) { const h = handle(sel.q, sel.k); if (h && Math.hypot(p.x - h.x, p.y - h.y) < 24) { e.stopImmediatePropagation(); cv.setPointerCapture(e.pointerId); drag = { rail: true }; return; } }
     const hit = M.Query.point(LS.npc.bodies().concat(LS.objects.map(o => o.body)), p).length;
@@ -73,7 +76,7 @@
       if (p.x >= a && p.x <= c && p.y >= b && p.y <= d) { begin({ q, k }); drag = { dx: q.x - p.x, dy: (k === 'lift' ? q.top : q.y) - p.y }; return; } } }
     choose(null);
   }, true);
-  cv.addEventListener('pointermove', e => { if (!drag || !sel) return; e.stopImmediatePropagation(); const p = at(e), { q, k } = sel; if (drag.rail) return setRail(q, k, k === 'lift' ? p.y - q.top : (p.x - q.x0) * q.rd); q.held = true; moveTo(q, k, p.x + drag.dx, p.y + drag.dy); }, true);
+  cv.addEventListener('pointermove', e => { if (!drag || !sel) return; e.stopImmediatePropagation(); const p = at(e), { q, k } = sel; if (drag.rail) return setRail(q, p.y - q.top); q.held = true; moveTo(q, k, p.x + drag.dx, p.y + drag.dy); }, true);
   ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { if (drag && sel && sel.q.held) drop1(sel.q, sel.k); drag = false; }, true));
   const dup = LS.duplicate; LS.duplicate = () => sel ? duplicate() : dup();
   document.getElementById('fly').addEventListener('click', e => {
@@ -91,14 +94,14 @@
   // buttons for the selected person
   const acts = document.getElementById('acts'), btn = fn => { const b = document.createElement('button'); b.className = 'btn hidden'; b.onclick = () => who() && fn(who()); acts.append(b); return b; };
   const nearLift = n => W.lifts.find(l => Math.abs(l.x - px(n)) < 80), nearCart = n => W.carts.find(c => Math.abs(c.x - px(n)) < 60 && Math.abs(c.y - feet(n)) < 60);
-  const use = btn(n => { n.used = performance.now(); tools[n.tool](n); }), pourBtn = btn(n => T.pour({ x: px(n) + n.facing * 40, y: feet(n) - 40 })), eatBtn = btn(eatStored), dropBtn = btn(drop), pickBtn = btn(pickUp), cartBtn = btn(n => { const c = nearCart(n); if (c) c.on = !c.on; });
+  const use = btn(n => { n.used = performance.now(); tools[n.tool](n); }), pourBtn = btn(n => T.pour({ x: px(n) + n.facing * 40, y: feet(n) - 40 })), eatBtn = btn(eatStored), dropBtn = btn(drop), pickBtn = btn(pickUp), cartBtn = btn(n => { const c = nearCart(n); if (c) start(c); });
   const liftBtn = btn(n => { const l = nearLift(n); if (!l) return; const low = l.top + depth(l);
     if (Math.abs(px(n) - l.x) < 30 && Math.abs(feet(n) - l.y) < 20) l.to = l.y > l.top + 10 ? l.top : low; else l.to = feet(n) > l.top + 40 ? low : l.top; });
   const panel = document.createElement('div'); panel.hidden = true; panel.style.cssText = 'position:fixed;right:10px;top:96px;z-index:45;padding:10px;border-radius:10px;background:var(--bar);border:1px solid var(--line);color:var(--text)';
   const COST = { bicycle: { iron: 2 }, car: { iron: 4, copper: 1 }, collector: { iron: 5, copper: 2 }, drill: { iron: 5, crystal: 2 }, press: { iron: 6, copper: 2 }, bulldozer: { iron: 6 }, crane: { iron: 5, copper: 2 }, harvester: { iron: 4, copper: 2 }, dumper: { iron: 7, copper: 1 }, plane: { iron: 6, copper: 3, crystal: 2 } };
-  const stock = document.createElement('p'); panel.append(stock); document.body.append(panel);
+  const stock = document.createElement('p'); panel.append(stock); const haul = document.createElement('button'); haul.className = 'btn'; haul.textContent = 'Haul surface ore here'; haul.onclick = () => { W.ore = W.ore.filter(o => { if (o.y > T.y(o.x) + 20 || o.y < T.y(o.x) - 60) return true; W.stock[o.k]++; return false; }); }; panel.append(haul); document.body.append(panel);
   for (const [v, cost] of Object.entries(COST)) { if (!LS.vehicles.types[v]) continue; const b = document.createElement('button'); b.className = 'btn'; b.style.display = 'block'; b.textContent = v + ': ' + list(cost);
-    b.onclick = () => { if (making) return say('The factory is busy.'); if (K.some(k => (cost[k] || 0) > W.stock[k])) return say('Not enough minerals.'); K.forEach(k => W.stock[k] -= cost[k] || 0); making = { v, t: 0 }; }; panel.append(b); }
+    b.onclick = () => { if (making) return say('The factory is busy.'); if (K.some(k => (cost[k] || 0) > W.stock[k])) return say('Needs ' + list(cost) + '. Stock: ' + list(W.stock) + '. Mine more with a pickaxe or drill.'); K.forEach(k => W.stock[k] -= cost[k] || 0); making = { v, t: 0 }; }; panel.append(b); }
   setInterval(() => { const n = who(), show = (b, on, text) => { b.classList.toggle('hidden', !on); if (on) b.textContent = text; };
     show(use, n && n.tool, n && ({ bucket: 'Fill bucket', basket: 'Pick fruit' }[n.tool] || 'Use ' + n.tool));
     show(pourBtn, n && n.tool === 'bucket' && T.tank, 'Pour bucket (' + Math.round(T.tank) + ')'); show(dropBtn, n && n.tool && !n.ride, n && 'Drop ' + n.tool); const d = n && !n.ride && nearTool(n); show(pickBtn, d, d && 'Pick up ' + d.t);
@@ -126,13 +129,20 @@
       for (const n of LS.npc.list) if (!n.ride && Math.abs(px(n) - l.x) < 30 * (l.s || 1) && feet(n) > l.y - (d > 0 ? 8 : 1) && feet(n) < l.y + 20 && !(n === who() && LS.pad.u)) {
         M.Body.translate(n.body, { x: 0, y: l.y - feet(n) }); M.Body.setVelocity(n.body, { x: n.body.velocity.x, y: 0 }); n.ground = true; } }
     for (const o of W.ore) o.y = Math.min(o.y + 4, T.floor(o.x, o.y - 8) - 4);
-    for (const c of W.carts) { if (c.held) continue; rail(c); c.y = Math.min(c.y + 5, T.floor(c.x, c.y - 10));
-      if (c.on) { const end = c.x0 + c.len * c.rd, nx = c.x + c.dir * 1.4; if (T.solid(c.x + c.dir * 26, c.y - 14) || nx < Math.min(c.x0, end) - 1 || nx > Math.max(c.x0, end) + 1) c.dir *= -1; else c.x = nx; }
+    for (const c of W.carts) { if (c.held) { riding.delete(c); continue; }
+      let r = riding.get(c);
+      if (!r || !W.tracks.includes(r.t) || Math.hypot(LS.rail.at(r.t, r.s).x - c.x, LS.rail.at(r.t, r.s).y + 4 - c.y) > 6) r = LS.rail.find(c);
+      if (!r) { riding.delete(c); c.y = Math.min(c.y + 6, T.floor(c.x, c.y - 10)); }   // no rail: rest on the floor
+      else { riding.set(c, r);
+        if (c.on) { const L = LS.rail.len(r.t), flip = LS.rail.at(r.t, L).x < LS.rail.at(r.t, 0).x ? -1 : 1, s = r.s + c.dir * flip * 1.4, n = LS.rail.at(r.t, Math.max(0, Math.min(L, s)));
+          if (s < 0 || s > L || T.solid(n.x, n.y - 12)) c.dir *= -1; else r.s = s; }
+        const p = LS.rail.at(r.t, r.s); c.x = p.x; c.y = p.y + 4; }
       W.ore = W.ore.filter(o => { if (Math.hypot(o.x - c.x, o.y - c.y) > 34) return true; c.load[o.k] = (c.load[o.k] || 0) + 1; return false; });
       if (nearF(c.x, c.y, 130, 40)) move(c.load, W.stock); }
     for (const n of LS.npc.list) { const bag = n.bag || (n.bag = {}), c = nearCart(n); if (c) move(c.load, bag);
       W.ore = W.ore.filter(o => { if (Math.hypot(o.x - px(n), o.y - feet(n)) > 30) return true; bag[o.k] = (bag[o.k] || 0) + 1; return false; });
       if (nearF(px(n), feet(n), 110, 50)) move(bag, W.stock); }
+    if (W.factories.length) W.ore = W.ore.filter(o => { if (!nearF(o.x, o.y, 600, 140)) return true; W.stock[o.k]++; return false; });
     if (making && F && (making.t += dt) > 4000) { const cam = LS.camera, x = cam.x; cam.x = F.x + 240; LS.vehicles.add(making.v); cam.x = x; making = null; }
   };
 
@@ -170,7 +180,9 @@
       }
     }
     if (tick % 30 === 0) for (const p of W.pumps) {
-      const tank = T.tank; T.collect({ x: p.x, y: p.y }); const got = T.tank - tank; T.tank = tank;
+      const tank = T.tank; let got = 0; const near = [p.in]; for (let d = 0; d <= 480; d += 40) near.push(p.x - d, p.x + d);
+      for (const ix of near) { if (ix === undefined || Math.abs(ix - p.x) > 480 || Math.abs(ix - p.out) <= 120) continue; T.collect({ x: ix, y: T.y(ix) - 10 }); got = T.tank - tank; if (got) { p.in = ix; if (ix !== p.x) p.dir = ix < p.x ? 1 : -1; p.run = performance.now(); break; } } T.tank = tank;
+      if (got) p.out = p.x + p.dir * 300 * (p.s || 1);
       const ox = p.x + p.dir * 300 * (p.s || 1); for (let k = 0; k < got; k++) T.add(Math.round(ox / 8) + k % 7 - 3, Math.floor((T.y(ox) - 60) / 8));
     }
     for (const q of W.belts) {
@@ -180,6 +192,8 @@
     }
   };
 
+  // nearest floor at x: tunnel bottoms or open ground, never one far above the rail (so it cannot jump to the surface)
+  const railY = LS.railY = (x, y) => { let best = null; for (const f of [T.y(x), ...(T.v[Math.round(x / 8)] || []).map(q => q[1])]) if (f >= y - 40 && (best === null || Math.abs(f - y) < Math.abs(best - y))) best = f; return best === null ? y : best; };
   function art(ctx, k, q) {
     const z = q.s || 1;
     const box = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.strokeRect(x, y, w, h); };
@@ -189,12 +203,13 @@
     if (k === 'tool') { const flat = q.t !== 'basket' && q.t !== 'bucket'; ctx.translate(q.x, q.y - (flat ? 28 : 19) * z); ctx.scale(z * (q.dir || 1), z); if (flat) ctx.rotate(1.45); toolArt(ctx, q.t); }
     if (k === 'lift') { const w = 36 * z, t = q.top, end = t + depth(q); line(q.x - w, t, q.x - w, end, 3); line(q.x + w, t, q.x + w, end, 3); line(q.x - w, t, q.x - w, t - 110, 4); line(q.x + w, t, q.x + w, t - 110, 4); line(q.x - w - 4, t - 110, q.x + w + 4, t - 110, 4);
       line(q.x, t - 100, q.x, q.y - 70, 2); line(q.x, q.y - 70, q.x - 28 * z, q.y, 2); line(q.x, q.y - 70, q.x + 28 * z, q.y, 2); box(q.x - 30 * z, q.y, 60 * z, 6, q.color || '#f5b700'); dot(q.x, t - 108, 8, '#8b93a3'); let n = 0; K.forEach(o => { for (let i = 0; i < ((q.load || {})[o] || 0) && n < 6; i++, n++) dot(q.x - 18 + n * 7, q.y - 5, 4, COL[o]); }); }
-    if (k === 'cart') { if (q.x0 !== undefined) { const end = q.x0 + q.len * q.rd, a = Math.min(q.x0, end), b = Math.max(q.x0, end); let px0 = a, py0 = T.floor(a, q.y - 10);
-        for (let x = a + 20; px0 < b; x += 20) { const nx = Math.min(x, b), ny = T.floor(nx, q.y - 10); line(px0, py0 + 3, nx, ny + 3, 4); line(px0, py0 - 1, px0, py0 + 8, 3); px0 = nx; py0 = ny; } }
+    if (k === 'cart') {
       ctx.translate(q.x, q.y); ctx.scale(z * (q.dir || 1), z); line(-36, 0, 36, 0, 3); box(-24, -28, 48, 18, q.color || '#8b93a3'); box(18, -34, 6, 6, '#ffe27a');
       let n = 0; K.forEach(o => { for (let i = 0; i < (q.load[o] || 0) && n < 6; i++, n++) dot(-18 + n * 7, -30, 4, COL[o]); }); dot(-14, -6, 6, '#333'); dot(14, -6, 6, '#333'); }
     if (k === 'factory') { ctx.translate(q.x, q.y); ctx.scale(z, z); box(-80, -90, 160, 90, q.color || '#b5533c'); box(40, -150, 24, 60, '#777'); box(-20, -48, 40, 48, '#333'); ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Factory', 0, -66); }
-    if (k === 'pump') { ctx.translate(q.x, q.y); const r = 300 * z * q.dir; line(0, -34, 0, -80, 5); line(0, -80, r, -80, 5); box(-14 * z, -34, 28 * z, 34, q.color || '#2f7bff'); }
+    if (k === 'pump') { ctx.translate(q.x, q.y); const r = 300 * z * q.dir; line(0, -34, 0, -80, 5); line(0, -80, r, -80, 5); box(-14 * z, -34, 28 * z, 34, q.color || '#2f7bff'); if (q.in !== undefined) line(0, -10, q.in - q.x, T.y(q.in) - q.y - 6, 4);
+      if (!(performance.now() - q.run < 900)) { ctx.fillStyle = '#c00'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('No water nearby', 0, -88); }
+      if (performance.now() - q.run < 900) for (let n = 0; n < 6; n++) dot(r, -74 + (performance.now() / 6 + n * 14) % 74, 3, '#4ac8ff'); }
     if (k === 'belt') { const len = 240 * z, a = Math.min(q.x, q.x + q.dir * len); box(a, q.y - 4, len, 8, q.color || '#444'); for (let n = 0; n * 30 < len; n++) dot(a + (((n * 30 + q.dir * performance.now() / 12) % len) + len) % len, q.y, 4, '#aaa'); }
     ctx.restore();
   }
@@ -221,7 +236,8 @@
     });
     W.ore.forEach(o => dot(o.x, o.y, 5, COL[o.k]));
     for (const [k, [list]] of Object.entries(KINDS)) for (const q of W[list]) art(ctx, k, q);
-    const F = W.factories[0]; if (F && making) { ctx.fillStyle = '#1fa971'; ctx.fillRect(F.x - 60, F.y - 165, 120 * Math.min(1, making.t / 4000), 8); }
+    const F = W.factories[0]; if (F) { ctx.fillStyle = '#000'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(making ? 'Building ' + making.v : 'Stock: ' + list(W.stock), F.x, F.y - 175); }
+    if (F && making) { for (let n = 0; n < 4; n++) { const u = (performance.now() / 900 + n / 4) % 1; dot(F.x + 52 + u * 24, F.y - 155 - u * 60, 6 + u * 10, '#ddd'); } ctx.fillStyle = '#1fa971'; ctx.fillRect(F.x - 60, F.y - 165, 120 * Math.min(1, making.t / 4000), 8); }
     if (sel) { const [a, b, c, d] = boxOf(sel.q, sel.k); ctx.setLineDash([8, 6]); ctx.strokeStyle = '#1f5bff'; ctx.lineWidth = 3; ctx.strokeRect(a - 4, b - 4, c - a + 8, d - b + 8); const h = handle(sel.q, sel.k); if (h) { ctx.setLineDash([]); ctx.fillStyle = '#1f5bff'; ctx.beginPath(); ctx.arc(h.x, h.y, 11, 0, 7); ctx.fill(); } }
     ctx.restore();
   };
